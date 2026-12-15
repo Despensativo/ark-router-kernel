@@ -1,0 +1,36 @@
+Subject: [PATCH] net: ethernet: mtk_eth_soc: hash non-DSA GMAC flows over 4 dedicated QDMA TX queues
+
+Clean Linux 6.12.112 adaptation inspired by pesa1234 999-9915:
+- Keeps DSA conduit ports strictly on queues 3..7 (dp->index + 3).
+- Spreads non-DSA GMACs across 4 dedicated high QDMA queues (GMAC1 -> 12..15,
+  non-DSA GMAC0/2 -> 8..11) when >= 16 QDMA queues exist (NETSYS v2 & v3).
+- Matches mtk_wan_tx_queues=4 exported by /sys/kernel/ark_caps.
+
+---
+diff --git a/drivers/net/ethernet/mediatek/mtk_eth_soc.c b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+index 8308510..895d5b7 100644
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -5039,10 +5039,20 @@ static u16 mtk_select_queue(struct net_device *dev, struct sk_buff *skb,
+ 	struct mtk_mac *mac = netdev_priv(dev);
+ 	unsigned int queue = 0;
+ 
+-	if (netdev_uses_dsa(dev))
++	if (netdev_uses_dsa(dev)) {
+ 		queue = skb_get_queue_mapping(skb) + 3;
+-	else
++	} else if (dev->real_num_tx_queues >= 16) {
++		/* Spread non-DSA GMAC flows across 4 dedicated high QDMA TX queues
++		 * above DSA switch port queues (3..7): GMAC1 -> 12..15, GMAC0/2 -> 8..11.
++		 * Avoids per-port 100M DSA hardware shaper interference and unlocks
++		 * multi-core cake_mq upload on 2.5G/10G IPoE WANs (Filogic 820/830/880).
++		 */
++		u16 qbase = (mac->id == 1) ? 12 : 8;
++
++		queue = qbase + reciprocal_scale(skb_get_hash(skb), 4);
++	} else {
+ 		queue = mac->id;
++	}
+ 
+ 	if (queue >= dev->num_tx_queues)
+ 		queue = 0;

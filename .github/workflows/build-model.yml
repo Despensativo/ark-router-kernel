@@ -1,0 +1,159 @@
+name: Build Custom Model Image (~60s via ImageBuilder)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'ARK Router Kernel release tag (e.g. latest or v25.12.6-ark1)'
+        required: true
+        default: 'latest'
+      model_profile:
+        description: 'Choose a popular mediatek/filogic model (or pick "custom" and fill custom_profile below)'
+        type: choice
+        default: 'acer_predator-w6x-stock'
+        options:
+          - acer_predator-w6x-stock
+          - acer_predator-w6x-ubootmod
+          - glinet_gl-mt6000
+          - asus_tuf-ax6000
+          - asus_tuf-ax4200
+          - asus_rt-ax59u
+          - xiaomi_redmi-router-ax6000-stock
+          - xiaomi_redmi-router-ax6000-ubootmod
+          - bananapi_bpi-r3
+          - bananapi_bpi-r3-mini
+          - bananapi_bpi-r4
+          - zyxel_ex5601-t0-stock
+          - mercusys_mr90x-v1
+          - glinet_gl-mt3000
+          - openwrt_one
+          - cudy_tr3000-v1
+          - cudy_wr3000h-v1
+          - cudy_wr3000s-v1
+          - xiaomi_mi-router-ax3000t
+          - cudy_wr3000-v1
+          - custom
+      custom_profile:
+        description: 'Any other OpenWrt 25.12 mediatek/filogic profile ID (used when model_profile=custom)'
+        required: false
+        default: ''
+      pkg_preset:
+        description: 'Package preset (use router-lite-16mb for 16 MB SPI Flash boards like Cudy WR3000 v1)'
+        type: choice
+        default: 'router-full'
+        options:
+          - router-full
+          - router-lite-16mb
+          - clean
+      include_ark_router:
+        description: 'Pre-install latest verified luci-app-ark-router .apk in SquashFS'
+        type: boolean
+        default: true
+      extra_packages:
+        description: 'Optional extra OpenWrt packages (space-separated, e.g. kmod-usb-net-rndis luci-app-upnp)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build-model:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ark-router-kernel
+        uses: actions/checkout@v4
+
+      - name: Validate inputs
+        id: cfg
+        run: |
+          set -euo pipefail
+          PROF="${{ inputs.model_profile }}"
+          if [ "$PROF" = "custom" ]; then
+            PROF="${{ inputs.custom_profile }}"
+          fi
+          case "$PROF" in
+            ''|*[!a-zA-Z0-9._-]*)
+              echo "ERROR: Invalid profile name: '$PROF'" >&2
+              exit 2
+              ;;
+          esac
+          EXTRA="${{ inputs.extra_packages }}"
+          case "$EXTRA" in
+            *[!a-zA-Z0-9._\ -]*)
+              echo "ERROR: Invalid characters in extra_packages" >&2
+              exit 2
+              ;;
+          esac
+          echo "profile=${PROF}" >> "$GITHUB_OUTPUT"
+          echo "extra=${EXTRA}" >> "$GITHUB_OUTPUT"
+
+      - name: Install ImageBuilder prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zstd file rsync python3
+
+      - name: Download prebuilt ARK Custom ImageBuilder (~564 MB)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p ib-dl
+          if [ "${{ inputs.release_tag }}" = "latest" ]; then
+            gh release download --pattern '*imagebuilder*.tar.zst' --dir ib-dl
+          else
+            gh release download "${{ inputs.release_tag }}" --pattern '*imagebuilder*.tar.zst' --dir ib-dl
+          fi
+          ls -lh ib-dl
+
+      - name: Assemble ready-to-flash image for ${{ steps.cfg.outputs.profile }} (~60s)
+        run: |
+          set -euo pipefail
+          source upstream.env
+          IB_TAR="$(find ib-dl -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
+          PROF="${{ steps.cfg.outputs.profile }}"
+          PRESET="${{ inputs.pkg_preset }}"
+          EXTRA="${{ steps.cfg.outputs.extra }}"
+
+          mkdir -p build/ib-work
+          tar --zstd -xf "$IB_TAR" -C build/ib-work
+          IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+
+          PKGS=""
+          if [ "$PRESET" != "clean" ]; then
+            PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${PRESET}.pkgs" | tr '\n' ' ')"
+          fi
+
+          if [ "${{ inputs.include_ark_router }}" = "true" ]; then
+            FLAVOR="full"
+            [ "$PRESET" = "router-lite-16mb" ] && FLAVOR="lite"
+            mkdir -p ark-apk
+            ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
+            ARK_VER="${ARK_TAG#v}"
+            APK_FILE="luci-app-ark-router-${FLAVOR}.apk"
+            SUM_FILE="sha256sums-v${ARK_VER}.txt"
+            curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "ark-apk/${APK_FILE}"
+            curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "ark-apk/${SUM_FILE}"
+            (cd ark-apk && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
+            cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/"
+            PKGS="${PKGS} luci-app-ark-router-${FLAVOR}"
+          fi
+          [ -n "$EXTRA" ] && PKGS="${PKGS} ${EXTRA}"
+
+          FILES_OPT=""
+          [ -d "$IB_DIR/ark-files" ] && FILES_OPT="FILES=$IB_DIR/ark-files"
+
+          # shellcheck disable=SC2086
+          make -C "$IB_DIR" image PROFILE="$PROF" PACKAGES="$PKGS" $FILES_OPT
+
+          mkdir -p "out/${PROF}"
+          cp -f "$IB_DIR"/bin/targets/*/*/*"${PROF}"* "out/${PROF}/"
+          (cd "out/${PROF}" && sha256sum * > SHA256SUMS)
+          ls -lh "out/${PROF}"
+
+      - name: Upload ready-to-flash firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-kernel-${{ steps.cfg.outputs.profile }}-${{ inputs.pkg_preset }}
+          path: out/${{ steps.cfg.outputs.profile }}/*
+          retention-days: 14

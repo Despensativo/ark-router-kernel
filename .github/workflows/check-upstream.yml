@@ -1,0 +1,66 @@
+name: Check Upstream OpenWrt & Patch Retirement
+
+on:
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout ark-router-kernel
+        uses: actions/checkout@v4
+
+      - name: Check upstream tags and patch retirement status
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          source upstream.env
+
+          LATEST_TAG="$(git ls-remote --tags --refs "$OPENWRT_REPO" "refs/tags/v25.12.*" \
+            | awk '{print $2}' | sed 's|refs/tags/||' | sort -V | tail -n 1)"
+          echo "pinned_tag=${OPENWRT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "latest_tag=${LATEST_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Pinned: ${OPENWRT_TAG} | Latest upstream: ${LATEST_TAG}"
+
+          git clone --depth=1 --branch "$OPENWRT_BRANCH" "$OPENWRT_REPO" openwrt-head
+
+          RETIRE_NOTES=""
+          if [ -f openwrt-head/target/linux/generic/backport-6.12/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch ]; then
+            RETIRE_NOTES="${RETIRE_NOTES}\n- \`625-v7.4-pppoe\` is now present in upstream \`${OPENWRT_BRANCH}\` (ready to retire on bump)."
+          fi
+          if [ -f openwrt-head/target/linux/generic/backport-6.12/701-03-v7.2-net-sched-sch_cake-skip-clearing-unused-tins-during-.patch ]; then
+            RETIRE_NOTES="${RETIRE_NOTES}\n- \`701-03-cake-mq\` is now present in upstream \`${OPENWRT_BRANCH}\` (ready to retire on bump)."
+          fi
+          if grep -q "apk audit" openwrt-head/package/base-files/files/sbin/sysupgrade 2>/dev/null; then
+            RETIRE_NOTES="${RETIRE_NOTES}\n- \`001-sysupgrade-keep-changed-apk-conffiles\` (0b9f1047) is now merged in upstream \`${OPENWRT_BRANCH}\` (ready to retire on bump)."
+          fi
+
+          echo "=== Dry-run apply-patches against ${OPENWRT_BRANCH} HEAD ==="
+          sh scripts/apply-patches.sh openwrt-head target-filogic --dry-run
+
+          if [ -n "$RETIRE_NOTES" ] || [ "$LATEST_TAG" != "$OPENWRT_TAG" ]; then
+            echo "needs_attention=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "summary<<EOF"
+              echo "Pinned tag: \`${OPENWRT_TAG}\` | Latest upstream tag: \`${LATEST_TAG}\`"
+              echo -e "${RETIRE_NOTES}"
+              echo "EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_attention=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Report upstream update summary
+        if: steps.check.outputs.needs_attention == 'true'
+        run: |
+          echo "### Upstream OpenWrt Update / Patch Retirement Ready" >> "$GITHUB_STEP_SUMMARY"
+          cat <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          ${{ steps.check.outputs.summary }}
+          EOF

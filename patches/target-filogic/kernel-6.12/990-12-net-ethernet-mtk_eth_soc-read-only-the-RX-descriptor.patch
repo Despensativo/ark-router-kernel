@@ -1,0 +1,52 @@
+Subject: [PATCH] net: ethernet: mtk_eth_soc: read only the RX descriptor words used
+
+Refreshed for stock OpenWrt 25.12 (Linux 6.12.112) without 990-01..10 RSS patches.
+Cuts uncached FE SRAM reads in half on NETSYS v2 (MT7981B/MT7986A/B) and remains
+fully safe on NETSYS v3 (MT7988A). Based on OddBlueDog 990-12 / pesa1234 999-9919.
+
+---
+diff --git a/drivers/net/ethernet/mediatek/mtk_eth_soc.c b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+index 8308510..9d66fd5 100644
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -1294,19 +1294,26 @@ static inline int mtk_max_buf_size(int frag_size)
+ 	return buf_size;
+ }
+ 
+-static bool mtk_rx_get_desc(struct mtk_eth *eth, struct mtk_rx_dma_v2 *rxd,
++static bool mtk_rx_get_desc(struct mtk_eth *eth, struct mtk_rx_ring *ring,
++			    struct mtk_rx_dma_v2 *rxd,
+ 			    struct mtk_rx_dma_v2 *dma_rxd)
+ {
+ 	rxd->rxd2 = READ_ONCE(dma_rxd->rxd2);
+ 	if (!(rxd->rxd2 & RX_DMA_DONE))
+ 		return false;
+ 
+-	rxd->rxd1 = READ_ONCE(dma_rxd->rxd1);
+-	rxd->rxd3 = READ_ONCE(dma_rxd->rxd3);
+-	rxd->rxd4 = READ_ONCE(dma_rxd->rxd4);
++	dma_rmb();
++
++	if (!ring->page_pool)
++		rxd->rxd1 = READ_ONCE(dma_rxd->rxd1);
++
+ 	if (mtk_is_netsys_v3_or_greater(eth)) {
++		rxd->rxd3 = READ_ONCE(dma_rxd->rxd3);
+ 		rxd->rxd5 = READ_ONCE(dma_rxd->rxd5);
+-		rxd->rxd6 = READ_ONCE(dma_rxd->rxd6);
++	} else {
++		if (mtk_is_netsys_v1(eth))
++			rxd->rxd3 = READ_ONCE(dma_rxd->rxd3);
++		rxd->rxd4 = READ_ONCE(dma_rxd->rxd4);
+ 	}
+ 
+ 	return true;
+@@ -2415,7 +2422,7 @@ static int mtk_poll_rx(struct napi_struct *napi, int budget,
+ 		rxd = ring->dma + RX_DESC_OFS(eth, idx);
+ 		data = ring->data[idx];
+ 
+-		if (!mtk_rx_get_desc(eth, &trxd, rxd))
++		if (!mtk_rx_get_desc(eth, ring, &trxd, rxd))
+ 			break;
+ 
+ 		/* find out which mac the packet come from. values start at 1 */

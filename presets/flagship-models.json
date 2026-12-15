@@ -1,0 +1,95 @@
+{
+  "target": "mediatek/filogic",
+  "flagship_models": [
+    {
+      "profile": "acer_predator-w6x-stock",
+      "name": "Acer Predator Connect W6x (Stock Layout)",
+      "soc": "MT7986AV",
+      "flash": "256 MB NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 0"
+    },
+    {
+      "profile": "acer_predator-w6x-ubootmod",
+      "name": "Acer Predator Connect W6x (U-Boot Mod)",
+      "soc": "MT7986AV",
+      "flash": "256 MB NAND (FIT)",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 0"
+    },
+    {
+      "profile": "glinet_gl-mt6000",
+      "name": "GL.iNet GL-MT6000 (Flint 2)",
+      "soc": "MT7986AV",
+      "flash": "8 GB eMMC",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 0"
+    },
+    {
+      "profile": "asus_tuf-ax6000",
+      "name": "ASUS TUF-AX6000",
+      "soc": "MT7986AV",
+      "flash": "256 MB NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "xiaomi_redmi-router-ax6000-stock",
+      "name": "Xiaomi Redmi AX6000 (Stock Layout)",
+      "soc": "MT7986AV",
+      "flash": "128 MB NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "bananapi_bpi-r3",
+      "name": "Banana Pi BPi-R3",
+      "soc": "MT7986A",
+      "flash": "8 GB eMMC / NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "glinet_gl-mt3000",
+      "name": "GL.iNet GL-MT3000 (Beryl AX)",
+      "soc": "MT7981B",
+      "flash": "256 MB NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "openwrt_one",
+      "name": "OpenWrt One",
+      "soc": "MT7981B",
+      "flash": "256 MB NAND + 16 MB NOR",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "cudy_wr3000h-v1",
+      "name": "Cudy WR3000H v1 (128 MB NAND, 2.5G WAN)",
+      "soc": "MT7981B",
+      "flash": "128 MB NAND",
+      "preset": "router-full",
+      "ark_flavor": "full",
+      "tier": "Tier 1A"
+    },
+    {
+      "profile": "cudy_wr3000-v1",
+      "name": "Cudy WR3000 v1 (16 MB SPI — Main Router Lab Preset Only)",
+      "soc": "MT7981B",
+      "flash": "16 MB SPI NOR",
+      "preset": "router-lite-16mb",
+      "ark_flavor": "lite",
+      "tier": "Lab 16MB"
+    }
+  ]
+}

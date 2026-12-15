@@ -1,0 +1,22 @@
+# Preset: router-full (for >= 128 MB NAND / eMMC main routers: Acer W6x, Flint 2, TUF-AX6000, BPi-R3/R4, GL-MT3000, OpenWrt One)
+luci
+luci-ssl
+ca-bundle
+curl
+sqm-scripts
+kmod-sched-cake
+kmod-ifb
+kmod-sched-ctinfo
+kmod-nft-offload
+kmod-tcp-bbr
+kmod-zram
+kmod-tun
+kmod-wireguard
+https-dns-proxy
+mwan3
+irqbalance
+miniupnpd-nftables
+nlbwmon
+ethtool
+tc-full
+ip-full

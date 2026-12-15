@@ -1,0 +1,123 @@
+# ARK Router Kernel — Auditable Surgical Patch Queue (OpenWrt 25.12.x / Linux 6.12)
+# Every non-stock C/shell line lives here with explicit upstream provenance and retirement criteria.
+upstream:
+  branch: openwrt-25.12
+  tag: v25.12.6
+  sha: 64900e756efa667774214f9c6b17c113222e01f7
+  linux_version: 6.12.112
+
+patches:
+  # --- Generic Core (arch-independent: mediatek/filogic, qualcommax/ipq807x, x86/64, rockchip/armv8) ---
+  - id: 625-pppoe-rcu
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
+    dest: target/linux/generic/backport-6.12/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
+    origin: openwrt/openwrt PR #26994 (commit b945499b / Linux e7b01bc0202a)
+    retire_when:
+      file_exists_in_upstream: target/linux/generic/backport-6.12/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
+      expected_release: v25.12.7
+
+  - id: 701-03-cake-mq
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/701-03-v7.2-net-sched-sch_cake-skip-clearing-unused-tins-during-.patch
+    dest: target/linux/generic/backport-6.12/701-03-v7.2-net-sched-sch_cake-skip-clearing-unused-tins-during-.patch
+    origin: openwrt/openwrt main PR #25182 (Linux v7.2 a3729e0df005)
+    retire_when:
+      file_exists_in_upstream: target/linux/generic/backport-6.12/701-03-v7.2-net-sched-sch_cake-skip-clearing-unused-tins-during-.patch
+      expected_release: v25.12.7-or-26.x
+
+  - id: 999-714-sfo-sqm-compat
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-714-netfilter-flowtable-keep-SQM-download-shaping-with-software-offloading.patch
+    dest: target/linux/generic/hack-6.12/999-714-netfilter-flowtable-keep-SQM-download-shaping-with-software-offloading.patch
+    origin: pesa1234/openwrt@9314674d (Linux 6.12 port with nft_flow_offload.c + EXPORT_SYMBOL_GPL; default OFF via nf_flow_table.sqm_compat=0)
+    retire_when:
+      expected_release: upstream-sfo-ifb
+
+  - id: 999-715-sfo-ct-ipv4
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-715-netfilter-flowtable-give-offloaded-IPv4-packets-their-conntrack-entry.patch
+    dest: target/linux/generic/hack-6.12/999-715-netfilter-flowtable-give-offloaded-IPv4-packets-their-conntrack-entry.patch
+    origin: pesa1234/openwrt@9314674d (active only when nf_flow_table.sqm_compat=1)
+    retire_when:
+      expected_release: upstream-sfo-ifb
+
+  - id: 999-716-ifb-nf-ingress
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-716-net-ifb-run-the-netfilter-ingress-hook-on-what-it-hands-back.patch
+    dest: target/linux/generic/hack-6.12/999-716-net-ifb-run-the-netfilter-ingress-hook-on-what-it-hands-back.patch
+    origin: pesa1234/openwrt@9314674d (default OFF via ifb.nf_ingress=0; preserves ark_egress_wash via nf_skip_egress(skb, false))
+    retire_when:
+      expected_release: upstream-sfo-ifb
+
+  - id: 999-717-ifb-direct-xmit
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-717-net-ifb-hand-ingress-redirected-packets-back-from-the-qdisc-s-dequeue.patch
+    dest: target/linux/generic/hack-6.12/999-717-net-ifb-hand-ingress-redirected-packets-back-from-the-qdisc-s-dequeue.patch
+    origin: pesa1234/openwrt@9314674d (Linux 6.12 port; default OFF via ifb.direct_xmit=0)
+    retire_when:
+      expected_release: upstream-sfo-ifb
+
+  - id: 999-999-ark-caps-sysfs
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-999-ark-kernel-caps-sysfs.patch
+    dest: target/linux/generic/hack-6.12/999-999-ark-kernel-caps-sysfs.patch
+    origin: ARK Router (read-only /sys/kernel/ark_caps fail-closed runtime capability contract)
+    retire_when:
+      expected_release: never
+
+  - id: 001-sysupgrade-apk-conffiles
+    scope: generic
+    kind: openwrt-tree
+    src: patches/generic/base-files/001-sysupgrade-keep-changed-apk-conffiles.patch
+    dest: .
+    origin: openwrt/openwrt PR #26979 (commit 0b9f1047)
+    retire_when:
+      grep_in_upstream:
+        file: package/base-files/files/sbin/sysupgrade
+        pattern: "apk audit"
+      expected_release: v25.12.7
+
+  # --- Filogic Safe Add-On (verified safe on MT7981B, MT7986A/B, MT7987A, MT7988A; 990-01..06 RSS intentionally deferred) ---
+  - id: 990-11-mtk-netsys-v1
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-restrictio.patch
+    dest: target/linux/mediatek/patches-6.12/990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-restrictio.patch
+    origin: OddBlueDog/openwrt@milkflint-25.12
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 990-12-mtk-rx-2words
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-descriptor.patch
+    dest: target/linux/mediatek/patches-6.12/990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-descriptor.patch
+    origin: OddBlueDog 990-12 / pesa1234 999-9919 (refreshed for stock OpenWrt 25.12.6 mtk_eth_soc.c)
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 990-13-mtk-dma-sync-2048
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-buffer-of-.patch
+    dest: target/linux/mediatek/patches-6.12/990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-buffer-of-.patch
+    origin: OddBlueDog/openwrt@milkflint-25.12
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 999-9915-mtk-wan-tx-mq
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch
+    dest: target/linux/mediatek/patches-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch
+    origin: ARK Linux 6.12 port inspired by pesa1234 999-9915 (4 dedicated high QDMA TX queues 12..15 / 8..11 above DSA 3..7)
+    retire_when:
+      expected_release: upstream-mtk

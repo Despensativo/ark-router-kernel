@@ -1,0 +1,15 @@
+# Never commit private signing keys or build artifacts!
+private-key.pem
+*.priv.pem
+*.key
+.env
+.env.local
+openwrt/
+build/
+dist/
+out/
+*.tar.zst
+*.bin
+*.itb
+.DS_Store
+._*

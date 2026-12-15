@@ -1,0 +1,14 @@
+# Preset: router-lite-16mb (compact SquashFS preset for 16 MB SPI NOR main-router experiments, e.g. Cudy WR3000 v1)
+# Note: AdGuard Home does NOT fit on 16 MB SPI Flash; uses lean dnsmasq + https-dns-proxy (DoH/DoT).
+# Keeps ppp-mod-pppoe + CAKE SQM + SFO post-IFB compressed inside SquashFS to preserve /overlay headroom.
+luci
+ca-bundle
+curl
+sqm-scripts
+kmod-sched-cake
+kmod-ifb
+kmod-sched-ctinfo
+kmod-nft-offload
+https-dns-proxy
+ethtool
+tc-tiny

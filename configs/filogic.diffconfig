@@ -1,0 +1,35 @@
+# Unified mediatek/filogic Stage-1 Kernel + All-Kmods + ImageBuilder config
+# Covers ALL 182 OpenWrt 25.12.6 Filogic profiles (MT7981B/MT7986A/B/MT7987A/MT7988A)
+# with a single shared kernel binary, vermagic, signed kmod feed (~43 MB), and ImageBuilder (~564 MB).
+
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_MULTI_PROFILE=y
+CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+
+# Minimal Stage-1 reference profiles (Stage-2 ImageBuilder builds all flagship & custom models in ~60s)
+CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_acer_predator-w6x-stock=y
+CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_glinet_gl-mt6000=y
+
+# Compile ALL kmods (~1,106 .apk = ~43 MB) so apk add kmod-* never hits vermagic mismatch
+CONFIG_ALL_KMODS=y
+CONFIG_SIGNED_PACKAGES=y
+CONFIG_BUILDBOT=y
+
+# Generate lightweight online ImageBuilder (~564 MB .tar.zst, pulls userspace from official OpenWrt CDN)
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+# CONFIG_SDK is not set
+# CONFIG_BUILD_LOG is not set
+
+# Ensure core SQM/Netfilter/Offload/WireGuard/NAT64 kmods are always built into the kmod feed
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_kmod-sched-ctinfo=m
+CONFIG_PACKAGE_kmod-nft-offload=m
+CONFIG_PACKAGE_kmod-wireguard=m
+CONFIG_PACKAGE_kmod-tcp-bbr=m
+CONFIG_PACKAGE_kmod-tun=m
+CONFIG_PACKAGE_kmod-zram=m
+CONFIG_PACKAGE_kmod-bridger=m
+CONFIG_PACKAGE_luci=m
