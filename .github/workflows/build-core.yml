@@ -145,9 +145,18 @@ jobs:
           mkdir -p stage-ib stage-out/kmods-feed
           tar --zstd -xf "$RAW_IB" -C stage-ib
           IB_SUBDIR="$(find stage-ib -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          # Bundle all custom kmods + target packages inside ImageBuilder/packages/
+          # and strip upstream stock target/kmod URLs from repositories to prevent vermagic mismatches.
+          cp -f "$KMOD_DIR"/*.apk "$IB_SUBDIR/packages/"
+          cp -f openwrt/bin/targets/mediatek/filogic/packages/*.apk "$IB_SUBDIR/packages/"
+          if [ -f "$IB_SUBDIR/repositories" ]; then
+            grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
+            mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
+          fi
+          mkdir -p "$IB_SUBDIR/keys"
+          cp -f openwrt/public-key.pem "$IB_SUBDIR/keys/ark-kernel.pem"
           sh scripts/gen-distfeeds.sh "$IB_SUBDIR/ark-files" "$REL" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
 
-          # Also configure the ImageBuilder's repositories file so offline/online kmod resolution hits local + R2 + official CDN
           IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
           tar --zstd -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
           echo "ib_name=${IB_OUT}" >> "$GITHUB_OUTPUT"
@@ -250,7 +259,9 @@ jobs:
             tar --zstd -xf "$IB_TAR" -C build/ib-work
             IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
             cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/"
-            PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${{ matrix.preset }}.pkgs" | tr '\n' ' ') luci-app-ark-router-${{ matrix.ark_flavor }}"
+            ARK_PKG="luci-app-ark-router-${{ matrix.ark_flavor }}"
+            [ "${{ matrix.ark_flavor }}" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${{ matrix.preset }}.pkgs" | tr '\n' ' ') ${ARK_PKG}"
             make -C "$IB_DIR" image PROFILE="${{ matrix.profile }}" PACKAGES="$PKGS" FILES="$IB_DIR/ark-files"
             mkdir -p "out/${{ matrix.profile }}"
             cp -f "$IB_DIR"/bin/targets/*/*/*"${{ matrix.profile }}"* "out/${{ matrix.profile }}/"

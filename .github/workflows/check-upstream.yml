@@ -1,8 +1,7 @@
 name: Check Upstream OpenWrt & Patch Retirement
 
 on:
-  schedule:
-    - cron: '0 6 * * 1'
+  # Manual-only by design: zero automatic GitHub Actions minutes consumed.
   workflow_dispatch:
 
 permissions:

@@ -24,32 +24,37 @@ Em vez de clonar e manter um fork com 60 mil commits do OpenWrt, o `ark-router-k
 
 ---
 
-## Como configurar a 1ª vez (3 passos, `$0/mês`)
+## Como compilar 100% Offline no seu Mac / Linux (Recomendado — Zero dependência do GitHub Actions!)
 
-1. **Gerar chave ECDSA `prime256v1` para assinar o feed `kmods/`:**
+Todo o build do kernel, assinatura ECDSA dos `~1.106` `kmods`, montagem das imagens e validação de `SHA256SUMS` roda **100% localmente offline** (no macOS Apple Silicon via container Linux case-sensitive, ou direto em Linux nativo), e o GitHub é usado **apenas para hospedar os binários já prontos e validados** (todos os workflows em `.github/workflows/` são **estritamente manuais `workflow_dispatch`**, nunca disparam sozinhos!):
+
+1. **Gerar sua chave ECDSA `prime256v1` (apenas 1 vez):**
    ```sh
    sh scripts/setup-signing-key.sh
-   gh secret set ARK_APK_SIGN_PRIV_PEM < private-key.pem
-   # Faça backup criptografado offline de private-key.pem e remova-o da pasta local!
+   # Guarde backup criptografado offline de private-key.pem (ela está no .gitignore e NUNCA é commitada!).
    ```
-2. **(Recomendado) Configurar bucket gratuito no Cloudflare R2 (`10 GB` grátis, egresso `$0`):**
-   - Crie um bucket (ex.: `ark-kmods`) com domínio público (ex.: `https://pkgs.ark-router.org`).
-   - Em **Settings → Secrets and variables → Actions** no GitHub:
-     - **Secrets:** `ARK_APK_SIGN_PRIV_PEM`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
-     - **Variables:** `ARK_KMOD_FEED_BASE` (ex.: `https://pkgs.ark-router.org`), `R2_ENDPOINT`, `R2_BUCKET`
-3. **Disparar o build principal:**
-   - Em **Actions → Build Core Kernel, Signed Kmod Feed & Flagship Images → Run workflow** (`sync_r2=true`, `publish_release=true`).
-   - Em ~35 min o pipeline publica: feed `kmods/` assinado (`~43 MB`) no R2 + `ark-imagebuilder-*.tar.zst` (`~564 MB`) + imagens prontas dos modelos carro-chefe + `SHA256SUMS` no GitHub Releases.
+2. **Compilar tudo offline localmente (piloto `W6x` + `Flint 2` + `Cudy WR3000 16MB`, ou `flagship` para os 10 modelos):**
+   ```sh
+   # No macOS (1ª vez): brew install colima docker && colima start --cpu 8 --memory 12 --disk 60
+   sh scripts/build-core-local.sh pilot
+   # ou todos os 10 modelos carro-chefe:
+   sh scripts/build-core-local.sh flagship
+   ```
+   Os arquivos saem prontos e validados em `out/<release_tag>/release/` (`.bin`/`.itb` + `ImageBuilder` + `SHA256SUMS`) e `out/<release_tag>/r2/` (`~43 MB` de `kmods/` assinados).
+3. **Publicar já pronto e validado (0 minutos de GitHub Actions):**
+   ```sh
+   sh scripts/publish-local-release.sh 25.12.6-ark1 --sync-r2
+   ```
 
 ---
 
-## Como gerar imagem para QUALQUER outro modelo Filogic em ~60 segundos
+## Como outro usuário gera imagem para QUALQUER outro modelo Filogic em ~60 segundos
 
-- **Pelo navegador (sem instalar nada):** **Actions → Build Custom Model Image (~60s via ImageBuilder) → Run workflow** → escolha o modelo (ou `custom` + ID do perfil OpenWrt `25.12`) e o preset (`router-full` ou `router-lite-16mb`).
-- **Localmente (Linux/WSL2/Docker):**
+- **Localmente offline (Linux / WSL2 / Docker):**
   ```sh
-  sh scripts/build-model-local.sh ark-imagebuilder-25.12.6-ark1-mediatek-filogic.tar.zst acer_predator-w6x-stock router-full
+  sh scripts/build-model-local.sh ark-imagebuilder-25.12.6-ark1-mediatek-filogic.Linux-*.tar.zst acer_predator-w6x-stock router-full
   ```
+- **Opcional pelo GitHub (manual `workflow_dispatch` — só roda se alguém clicar manualmente):** **Actions → Build Custom Model Image (~60s via ImageBuilder) → Run workflow** → escolha o modelo (ou `custom` + ID do perfil OpenWrt `25.12`) e o preset (`router-full` ou `router-lite-16mb`).
 
 ---
 

@@ -1,0 +1,256 @@
+#!/bin/sh
+# 100% Offline Local Builder for ARK Router Kernel (OpenWrt 25.12.x / Linux 6.12).
+# Runs natively on Linux, or inside a case-sensitive Linux container (Docker/Colima/OrbStack/Podman)
+# on macOS Apple Silicon (native arm64, zero GitHub Actions dependence, zero cost).
+#
+# Usage:
+#   sh scripts/build-core-local.sh [pilot|flagship] [--no-ark-ui]
+#
+# Modes:
+#   pilot    (default) : Builds kernel + ALL ~1,106 signed kmods + self-contained ImageBuilder +
+#                        acer_predator-w6x-stock, glinet_gl-mt6000, cudy_wr3000-v1 (16MB lab)
+#   flagship           : Builds all 10 flagship profiles from presets/flagship-models.json
+set -eu
+
+MODE="${1:-pilot}"
+INCLUDE_ARK_UI=1
+for arg in "$@"; do
+	[ "$arg" = "--no-ark-ui" ] && INCLUDE_ARK_UI=0
+done
+
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
+REPO_DIR="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
+# shellcheck source=../upstream.env
+. "$REPO_DIR/upstream.env"
+
+REL_TAG="${ARK_RELEASE_TAG:-${OPENWRT_RELEASE}-${ARK_KERNEL_REV}}"
+FEED_BASE="${ARK_KMOD_FEED_BASE_OVERRIDE:-$ARK_KMOD_FEED_BASE}"
+PRIV_KEY="${ARK_SIGN_PRIV_KEY:-$REPO_DIR/private-key.pem}"
+
+[ -f "$PRIV_KEY" ] || {
+	echo "ERROR: Signing key not found at $PRIV_KEY" >&2
+	echo "Run 'sh scripts/setup-signing-key.sh' (or set ARK_SIGN_PRIV_KEY=/path/to/private-key.pem) first." >&2
+	exit 1
+}
+
+# If running on macOS (or outside Linux container), delegate transparently into case-sensitive Linux container
+if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
+	CTR=""
+	if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+		CTR="docker"
+	elif command -v podman >/dev/null 2>&1 && podman info >/dev/null 2>&1; then
+		CTR="podman"
+	else
+		echo "ERROR: macOS APFS is case-insensitive; OpenWrt requires a case-sensitive Linux container/VM." >&2
+		echo "Install and start Colima + Docker (free, native Apple Silicon):" >&2
+		echo "  brew install colima docker && colima start --cpu 8 --memory 12 --disk 60" >&2
+		echo "Or OrbStack (free personal): brew install --cask orbstack" >&2
+		exit 2
+	fi
+
+	HOST_UID="$(id -u)"
+	HOST_GID="$(id -g)"
+	echo "[INFO] Building local container image ark-kernel-builder:24.04 via $CTR (uid=$HOST_UID) ..."
+	"$CTR" build \
+		--build-arg BUILDER_UID="$HOST_UID" \
+		--build-arg BUILDER_GID="$HOST_GID" \
+		-t ark-kernel-builder:24.04 \
+		-f "$REPO_DIR/Dockerfile.builder" "$REPO_DIR"
+
+	mkdir -p "$REPO_DIR/out/$REL_TAG"
+	set -- sh /repo/scripts/build-core-local.sh "$MODE"
+	[ "$INCLUDE_ARK_UI" = "0" ] && set -- "$@" --no-ark-ui
+
+	LOCAL_APK_MOUNT=""
+	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
+		LOCAL_APK_MOUNT="$ARK_LOCAL_APK_DIR"
+	fi
+
+	echo "[INFO] Launching offline OpenWrt build in case-sensitive volume (ark-kernel-work-vol) ..."
+	if [ -n "$LOCAL_APK_MOUNT" ]; then
+		exec "$CTR" run --rm -t \
+			-e ARK_INSIDE_CONTAINER=1 \
+			-e ARK_RELEASE_TAG="$REL_TAG" \
+			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
+			-e ARK_LOCAL_APK_DIR=/ark-apks \
+			-v "$REPO_DIR:/repo:ro" \
+			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
+			-v "$LOCAL_APK_MOUNT:/ark-apks:ro" \
+			-v "$REPO_DIR/out:/out" \
+			-v ark-kernel-work-vol:/work \
+			-v ark-kernel-ccache-vol:/ccache \
+			ark-kernel-builder:24.04 "$@"
+	else
+		exec "$CTR" run --rm -t \
+			-e ARK_INSIDE_CONTAINER=1 \
+			-e ARK_RELEASE_TAG="$REL_TAG" \
+			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
+			-v "$REPO_DIR:/repo:ro" \
+			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
+			-v "$REPO_DIR/out:/out" \
+			-v ark-kernel-work-vol:/work \
+			-v ark-kernel-ccache-vol:/ccache \
+			ark-kernel-builder:24.04 "$@"
+	fi
+fi
+
+# --- Inside Linux (native or container) ---
+WORK_ROOT="${ARK_WORK_ROOT:-/work}"
+OUT_ROOT="${ARK_OUT_ROOT:-/out}/${REL_TAG}"
+REPO_RO="${ARK_REPO_DIR:-$REPO_DIR}"
+[ -d /repo/patches ] && REPO_RO="/repo"
+OWRT_DIR="$WORK_ROOT/openwrt-${OPENWRT_TAG}"
+NPROC="$(nproc 2>/dev/null || echo 4)"
+
+cleanup_secrets() {
+	rm -f "$OWRT_DIR/private-key.pem" /tmp/.ark-sign.pem
+}
+trap cleanup_secrets EXIT INT TERM
+
+mkdir -p "$WORK_ROOT" "$OUT_ROOT/release" "$OUT_ROOT/r2"
+
+echo "=== [1/6] Preparing OpenWrt ${OPENWRT_TAG} (${OPENWRT_SHA}) ==="
+if [ ! -d "$OWRT_DIR/.git" ]; then
+	git clone --depth=1 --branch "$OPENWRT_TAG" "$OPENWRT_REPO" "$OWRT_DIR"
+fi
+ACTUAL_SHA="$(git -C "$OWRT_DIR" rev-parse HEAD)"
+if [ -n "${OPENWRT_SHA:-}" ] && [ "$ACTUAL_SHA" != "$OPENWRT_SHA" ]; then
+	echo "ERROR: Expected SHA $OPENWRT_SHA, got $ACTUAL_SHA" >&2
+	exit 1
+fi
+git -C "$OWRT_DIR" checkout -- .
+git -C "$OWRT_DIR" clean -fd package/base-files "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
+
+echo "=== [2/6] Applying ARK Router Kernel surgical patch queue (12 patches) ==="
+sh "$REPO_RO/scripts/apply-patches.sh" "$OWRT_DIR" target-filogic
+
+echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + all kmods + ImageBuilder ==="
+cd "$OWRT_DIR"
+./scripts/feeds update -a
+./scripts/feeds install -a
+cp -f "$REPO_RO/configs/filogic.diffconfig" .config
+if [ -n "${CCACHE_DIR:-}" ]; then
+	echo "CONFIG_CCACHE=y" >> .config
+fi
+umask 077
+cp -f "$PRIV_KEY" private-key.pem
+openssl ec -in private-key.pem -pubout -out public-key.pem
+umask 022
+make defconfig
+make target/linux/prepare V=s
+make download -j8
+make -j"$NPROC" || make -j1 V=s
+
+echo "=== [4/6] Extracting vermagic & baking self-contained custom ImageBuilder ==="
+KMOD_DIR="$(find "$OWRT_DIR/bin/targets/mediatek/filogic/kmods" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+KDIR_BN="$(basename "$KMOD_DIR")"
+KVER_FULL="${KDIR_BN%%-1-*}"
+VERMAGIC="${KDIR_BN##*-1-}"
+echo "[OK] Kernel=${KVER_FULL} | vermagic=${VERMAGIC}"
+
+RAW_IB="$(find "$OWRT_DIR/bin/targets/mediatek/filogic" -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
+[ -n "$RAW_IB" ] || { echo "ERROR: ImageBuilder tarball not found!" >&2; exit 1; }
+
+STAGE_IB="$WORK_ROOT/stage-ib"
+rm -rf "$STAGE_IB"
+mkdir -p "$STAGE_IB"
+tar --zstd -xf "$RAW_IB" -C "$STAGE_IB"
+IB_SUBDIR="$(find "$STAGE_IB" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+
+# Bundle ALL custom kmods (~43 MB) & target packages inside ImageBuilder/packages/
+# and remove upstream stock target/kmod URLs from repositories so ImageBuilder NEVER pulls wrong-vermagic kmods.
+cp -f "$KMOD_DIR"/*.apk "$IB_SUBDIR/packages/"
+cp -f "$OWRT_DIR/bin/targets/mediatek/filogic/packages"/*.apk "$IB_SUBDIR/packages/"
+if [ -f "$IB_SUBDIR/repositories" ]; then
+	grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
+	mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
+fi
+
+# Inject ROM-only ark-files/ (ECDSA public key + hybrid distfeeds + fail-closed /usr/lib/ark-kernel/caps)
+mkdir -p "$IB_SUBDIR/ark-files/etc/apk/keys" "$IB_SUBDIR/keys"
+[ -d "$REPO_RO/files-common" ] && cp -a "$REPO_RO/files-common/." "$IB_SUBDIR/ark-files/"
+cp -f "$OWRT_DIR/public-key.pem" "$IB_SUBDIR/ark-files/etc/apk/keys/ark-kernel.pem"
+cp -f "$OWRT_DIR/public-key.pem" "$IB_SUBDIR/keys/ark-kernel.pem"
+sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
+
+HOST_ARCH="$(uname -m)"
+IB_OUT="ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-${HOST_ARCH}.tar.zst"
+tar --zstd -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
+
+# Stage signed kmods (~43 MB) + target packages for optional Cloudflare R2 upload
+mkdir -p "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic"
+rm -rf "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/kmods" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/packages"
+cp -a "$OWRT_DIR/bin/targets/mediatek/filogic/kmods" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/"
+cp -a "$OWRT_DIR/bin/targets/mediatek/filogic/packages" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/"
+
+# Scrub private key from OpenWrt tree immediately after Stage 1 signing finishes
+rm -f "$OWRT_DIR/private-key.pem"
+
+echo "=== [5/6] Assembling firmware images via custom ImageBuilder (mode=$MODE) ==="
+ARK_APK_DIR="$WORK_ROOT/ark-apk"
+rm -rf "$ARK_APK_DIR"
+mkdir -p "$ARK_APK_DIR"
+if [ "$INCLUDE_ARK_UI" = "1" ]; then
+	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-full.apk" ] && [ -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-lite.apk" ]; then
+		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
+		cp -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-full.apk" "$IB_SUBDIR/packages/"
+		cp -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-lite.apk" "$IB_SUBDIR/packages/"
+	else
+		ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
+		ARK_VER="${ARK_TAG#v}"
+		SUM_FILE="sha256sums-v${ARK_VER}.txt"
+		curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "$ARK_APK_DIR/${SUM_FILE}"
+		for flv in full lite; do
+			APK_FILE="luci-app-ark-router-${flv}.apk"
+			curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "$ARK_APK_DIR/${APK_FILE}"
+			(cd "$ARK_APK_DIR" && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
+			cp -f "$ARK_APK_DIR/${APK_FILE}" "$IB_SUBDIR/packages/"
+		done
+	fi
+fi
+
+ark_pkg_name() {
+	case "$1" in
+		full) echo "luci-app-ark-router-full" ;;
+		ap)   echo "luci-app-ark-router-ap" ;;
+		lite) echo "luci-app-ark-router" ;;
+		*)    echo "$1" ;;
+	esac
+}
+
+build_one() {
+	_prof="$1"
+	_preset="$2"
+	_flv="$3"
+	_pkgs="$(grep -vE '^[[:space:]]*(#|$)' "$REPO_RO/presets/${_preset}.pkgs" | tr '\n' ' ')"
+	if [ "$INCLUDE_ARK_UI" = "1" ]; then
+		_pkgs="${_pkgs} $(ark_pkg_name "$_flv")"
+	fi
+	echo "[BUILD] profile=${_prof} preset=${_preset} ark=${_flv}"
+	# shellcheck disable=SC2086
+	make -C "$IB_SUBDIR" image PROFILE="$_prof" PACKAGES="$_pkgs" FILES="$IB_SUBDIR/ark-files"
+	cp -f "$IB_SUBDIR"/bin/targets/*/*/*"${_prof}"* "$OUT_ROOT/release/"
+}
+
+if [ "$MODE" = "flagship" ]; then
+	python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
+	while read -r p pr fl; do
+		build_one "$p" "$pr" "$fl"
+	done
+else
+	build_one "acer_predator-w6x-stock" "router-full" "full"
+	build_one "glinet_gl-mt6000" "router-full" "full"
+	build_one "cudy_wr3000-v1" "router-lite-16mb" "lite"
+fi
+
+echo "=== [6/6] Generating SHA256SUMS & build metadata ==="
+cat > "$OUT_ROOT/build-meta.env" <<EOF
+REL_TAG=${REL_TAG}
+OPENWRT_TAG=${OPENWRT_TAG}
+KVER_FULL=${KVER_FULL}
+VERMAGIC=${VERMAGIC}
+HOST_ARCH=${HOST_ARCH}
+EOF
+(cd "$OUT_ROOT/release" && rm -f SHA256SUMS && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
+echo "[DONE] Offline build complete in: $OUT_ROOT"
+ls -lh "$OUT_ROOT/release"

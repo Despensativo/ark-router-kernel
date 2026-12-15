@@ -136,7 +136,9 @@ jobs:
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "ark-apk/${SUM_FILE}"
             (cd ark-apk && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
             cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/"
-            PKGS="${PKGS} luci-app-ark-router-${FLAVOR}"
+            ARK_PKG="luci-app-ark-router-${FLAVOR}"
+            [ "$FLAVOR" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            PKGS="${PKGS} ${ARK_PKG}"
           fi
           [ -n "$EXTRA" ] && PKGS="${PKGS} ${EXTRA}"
 
