@@ -187,28 +187,6 @@ cp -a "$OWRT_DIR/bin/targets/mediatek/filogic/packages" "$OUT_ROOT/r2/${REL_TAG}
 rm -f "$OWRT_DIR/private-key.pem"
 
 echo "=== [5/6] Assembling firmware images via custom ImageBuilder (mode=$MODE) ==="
-ARK_APK_DIR="$WORK_ROOT/ark-apk"
-rm -rf "$ARK_APK_DIR"
-mkdir -p "$ARK_APK_DIR"
-if [ "$INCLUDE_ARK_UI" = "1" ]; then
-	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-full.apk" ] && [ -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-lite.apk" ]; then
-		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
-		cp -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-full.apk" "$IB_SUBDIR/packages/"
-		cp -f "$ARK_LOCAL_APK_DIR/luci-app-ark-router-lite.apk" "$IB_SUBDIR/packages/"
-	else
-		ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
-		ARK_VER="${ARK_TAG#v}"
-		SUM_FILE="sha256sums-v${ARK_VER}.txt"
-		curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "$ARK_APK_DIR/${SUM_FILE}"
-		for flv in full lite; do
-			APK_FILE="luci-app-ark-router-${flv}.apk"
-			curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "$ARK_APK_DIR/${APK_FILE}"
-			(cd "$ARK_APK_DIR" && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
-			cp -f "$ARK_APK_DIR/${APK_FILE}" "$IB_SUBDIR/packages/"
-		done
-	fi
-fi
-
 ark_pkg_name() {
 	case "$1" in
 		full) echo "luci-app-ark-router-full" ;;
@@ -217,6 +195,60 @@ ark_pkg_name() {
 		*)    echo "$1" ;;
 	esac
 }
+
+stage_local_apk() {
+	_src="$1"
+	_dst_dir="$2"
+	_apk_bin="$IB_SUBDIR/staging_dir/host/bin/apk"
+	_name=""
+	_ver=""
+	if [ -x "$_apk_bin" ]; then
+		_dump="$("$_apk_bin" adbdump "$_src" 2>/dev/null | head -n 40 || true)"
+		_name="$(printf '%s\n' "$_dump" | awk -F':' '/^[[:space:]]*name:[[:space:]]*/ { sub(/^[[:space:]]+/, "", $2); sub(/[[:space:]]+$/, "", $2); print $2; exit }')"
+		_ver="$(printf '%s\n' "$_dump" | awk -F':' '/^[[:space:]]*version:[[:space:]]*/ { sub(/^[[:space:]]+/, "", $2); sub(/[[:space:]]+$/, "", $2); print $2; exit }')"
+	fi
+	if [ -n "$_name" ] && [ -n "$_ver" ]; then
+		cp -f "$_src" "$_dst_dir/${_name}-${_ver}.apk"
+		echo "[OK] Staged local APK as ${_name}-${_ver}.apk"
+	else
+		cp -f "$_src" "$_dst_dir/"
+		echo "[OK] Staged local APK $(basename "$_src")"
+	fi
+}
+
+ARK_APK_DIR="$WORK_ROOT/ark-apk"
+rm -rf "$ARK_APK_DIR"
+mkdir -p "$ARK_APK_DIR"
+if [ "$INCLUDE_ARK_UI" = "1" ]; then
+	LOCAL_FULL=""
+	LOCAL_LITE=""
+	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
+		for _cand in "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full-[0-9]*.apk; do
+			[ -f "$_cand" ] && { LOCAL_FULL="$_cand"; break; }
+		done
+		for _cand in "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-lite.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-[0-9]*.apk; do
+			[ -f "$_cand" ] && { LOCAL_LITE="$_cand"; break; }
+		done
+	fi
+	if [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
+		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
+		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
+		stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages"
+	else
+		ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
+		ARK_VER="${ARK_TAG#v}"
+		SUM_FILE="sha256sums-v${ARK_VER}.txt"
+		curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "$ARK_APK_DIR/${SUM_FILE}"
+		for flv in full lite; do
+			PKG_NAME="$(ark_pkg_name "$flv")"
+			APK_FILE="${PKG_NAME}-${ARK_VER}.apk"
+			curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "$ARK_APK_DIR/${APK_FILE}"
+			(cd "$ARK_APK_DIR" && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
+			cp -f "$ARK_APK_DIR/${APK_FILE}" "$IB_SUBDIR/packages/${APK_FILE}"
+		done
+	fi
+	rm -f "$IB_SUBDIR/packages/packages.adb"
+fi
 
 build_one() {
 	_prof="$1"

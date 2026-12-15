@@ -153,8 +153,9 @@ jobs:
             grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
             mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
           fi
-          mkdir -p "$IB_SUBDIR/keys"
+          mkdir -p "$IB_SUBDIR/keys" "$IB_SUBDIR/ark-files/etc/apk/keys"
           cp -f openwrt/public-key.pem "$IB_SUBDIR/keys/ark-kernel.pem"
+          cp -f openwrt/public-key.pem "$IB_SUBDIR/ark-files/etc/apk/keys/ark-kernel.pem"
           sh scripts/gen-distfeeds.sh "$IB_SUBDIR/ark-files" "$REL" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
 
           IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
@@ -249,18 +250,19 @@ jobs:
             mkdir -p ark-apk
             ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
             ARK_VER="${ARK_TAG#v}"
-            APK_FILE="luci-app-ark-router-${{ matrix.ark_flavor }}.apk"
+            ARK_PKG="luci-app-ark-router-${{ matrix.ark_flavor }}"
+            [ "${{ matrix.ark_flavor }}" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            APK_FILE="${ARK_PKG}-${ARK_VER}.apk"
             SUM_FILE="sha256sums-v${ARK_VER}.txt"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "ark-apk/${APK_FILE}"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "ark-apk/${SUM_FILE}"
             (cd ark-apk && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
-            # Extract ImageBuilder, drop verified ARK .apk into local packages dir, and build
+            # Extract ImageBuilder, drop verified versioned ARK .apk (<name>-<version>.apk) into local packages dir, and build
             mkdir -p build/ib-work
             tar --zstd -xf "$IB_TAR" -C build/ib-work
             IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-            cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/"
-            ARK_PKG="luci-app-ark-router-${{ matrix.ark_flavor }}"
-            [ "${{ matrix.ark_flavor }}" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/${APK_FILE}"
+            rm -f "$IB_DIR/packages/packages.adb"
             PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${{ matrix.preset }}.pkgs" | tr '\n' ' ') ${ARK_PKG}"
             make -C "$IB_DIR" image PROFILE="${{ matrix.profile }}" PACKAGES="$PKGS" FILES="$IB_DIR/ark-files"
             mkdir -p "out/${{ matrix.profile }}"

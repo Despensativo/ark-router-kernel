@@ -11,4 +11,3 @@ kmod-sched-ctinfo
 kmod-nft-offload
 https-dns-proxy
 ethtool
-tc-tiny

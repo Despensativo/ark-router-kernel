@@ -31,5 +31,8 @@ CONFIG_PACKAGE_kmod-wireguard=m
 CONFIG_PACKAGE_kmod-tcp-bbr=m
 CONFIG_PACKAGE_kmod-tun=m
 CONFIG_PACKAGE_kmod-zram=m
-CONFIG_PACKAGE_kmod-bridger=m
+# Userspace bridger lives in official OpenWrt base feed; ensure its TC/BPF kmod deps are built
+CONFIG_PACKAGE_kmod-sched-flower=m
+CONFIG_PACKAGE_kmod-sched-bpf=m
+CONFIG_PACKAGE_kmod-sched-act-vlan=m
 CONFIG_PACKAGE_luci=m

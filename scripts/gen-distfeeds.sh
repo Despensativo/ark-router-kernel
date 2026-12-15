@@ -29,7 +29,8 @@ FEED_BASE="${FEED_BASE%/}"
 mkdir -p "$OUT_DIR/etc/apk/repositories.d" "$OUT_DIR/etc/apk/keys" "$OUT_DIR/usr/lib/ark-kernel"
 
 # 1. Explicitly inject ARK ECDSA public signing key (CONFIG_BUILDBOT=y skips base-files/install-key!)
-if [ -f "$REPO_DIR/files-common/etc/apk/keys/ark-kernel.pem" ]; then
+#    Preserve an already-staged key (e.g. rotated/custom ARK_SIGN_PRIV_KEY) if present.
+if [ ! -f "$OUT_DIR/etc/apk/keys/ark-kernel.pem" ] && [ -f "$REPO_DIR/files-common/etc/apk/keys/ark-kernel.pem" ]; then
 	cp -f "$REPO_DIR/files-common/etc/apk/keys/ark-kernel.pem" "$OUT_DIR/etc/apk/keys/ark-kernel.pem"
 fi
 

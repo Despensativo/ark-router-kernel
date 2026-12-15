@@ -130,14 +130,15 @@ jobs:
             mkdir -p ark-apk
             ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
             ARK_VER="${ARK_TAG#v}"
-            APK_FILE="luci-app-ark-router-${FLAVOR}.apk"
+            ARK_PKG="luci-app-ark-router-${FLAVOR}"
+            [ "$FLAVOR" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            APK_FILE="${ARK_PKG}-${ARK_VER}.apk"
             SUM_FILE="sha256sums-v${ARK_VER}.txt"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "ark-apk/${APK_FILE}"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "ark-apk/${SUM_FILE}"
             (cd ark-apk && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
-            cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/"
-            ARK_PKG="luci-app-ark-router-${FLAVOR}"
-            [ "$FLAVOR" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/${APK_FILE}"
+            rm -f "$IB_DIR/packages/packages.adb"
             PKGS="${PKGS} ${ARK_PKG}"
           fi
           [ -n "$EXTRA" ] && PKGS="${PKGS} ${EXTRA}"
