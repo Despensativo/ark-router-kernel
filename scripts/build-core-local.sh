@@ -152,6 +152,7 @@ umask 077
 cp -f "$PRIV_KEY" private-key.pem
 openssl ec -in private-key.pem -pubout -out public-key.pem
 umask 022
+chmod 644 public-key.pem
 make defconfig
 make target/linux/prepare V=s
 make download -j8
@@ -266,7 +267,7 @@ sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediate
 
 HOST_ARCH="$(uname -m)"
 IB_OUT="ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-${HOST_ARCH}.tar.zst"
-tar -I "zstd -T0 --long=31 -6" -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
+tar -I "zstd -T0 --long=26 -6" -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
 
 echo "=== [5/6] Assembling firmware images via custom ImageBuilder (mode=$MODE) ==="
 ark_pkg_name() {

@@ -100,6 +100,7 @@ jobs:
             umask 077
             printf '%s\n' "$ARK_APK_SIGN_PRIV_PEM" > openwrt/private-key.pem
             openssl ec -in openwrt/private-key.pem -pubout -out openwrt/public-key.pem
+            chmod 644 openwrt/public-key.pem
             mkdir -p files-common/etc/apk/keys
             cp -f openwrt/public-key.pem files-common/etc/apk/keys/ark-kernel.pem
             echo "[OK] Loaded ECDSA signing key from secret."
@@ -107,6 +108,7 @@ jobs:
             echo "[WARN] ARK_APK_SIGN_PRIV_PEM secret not set — generating ephemeral keypair for test build."
             openssl ecparam -name prime256v1 -genkey -noout -out openwrt/private-key.pem
             openssl ec -in openwrt/private-key.pem -pubout -out openwrt/public-key.pem
+            chmod 644 openwrt/public-key.pem
             mkdir -p files-common/etc/apk/keys
             cp -f openwrt/public-key.pem files-common/etc/apk/keys/ark-kernel.pem
           fi
@@ -209,7 +211,7 @@ jobs:
           sh scripts/gen-distfeeds.sh "$IB_SUBDIR/ark-files" "$REL" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
 
           IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
-          tar -I "zstd -T0 --long=31 -6" -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
+          tar -I "zstd -T0 --long=26 -6" -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
           echo "ib_name=${IB_OUT}" >> "$GITHUB_OUTPUT"
           du -sh "$R2_KMOD_DIR" "stage-out/${IB_OUT}"
 
