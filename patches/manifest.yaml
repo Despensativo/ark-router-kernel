@@ -28,6 +28,81 @@ patches:
       file_exists_in_upstream: target/linux/generic/backport-6.12/701-03-v7.2-net-sched-sch_cake-skip-clearing-unused-tins-during-.patch
       expected_release: v25.12.7-or-26.x
 
+  - id: 701-04-cake-autorate-throttle
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/701-04-v6.19-net-sched-sch_cake-fix-autorate-reconfiguration-throttling.patch
+    dest: target/linux/generic/backport-6.12/701-04-v6.19-net-sched-sch_cake-fix-autorate-reconfiguration-throttling.patch
+    origin: Linux upstream 7cbfb180945c
+    retire_when:
+      expected_release: v25.12.7-or-26.x
+
+  - id: 701-05-cake-serialize-reconfig
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/701-05-v6.19-net-sched-sch_cake-serialize-reconfiguration-with-the-datapath.patch
+    dest: target/linux/generic/backport-6.12/701-05-v6.19-net-sched-sch_cake-serialize-reconfiguration-with-the-datapath.patch
+    origin: Linux upstream d23a16d907dc
+    retire_when:
+      expected_release: v25.12.7-or-26.x
+
+  - id: 701-06-cake-tin-backlog
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/701-06-v6.19-net-sched-sch_cake-reduce-parent-backlog-when-clearing-a-tin.patch
+    dest: target/linux/generic/backport-6.12/701-06-v6.19-net-sched-sch_cake-reduce-parent-backlog-when-clearing-a-tin.patch
+    origin: Linux upstream d7010be1ba23
+    retire_when:
+      expected_release: v25.12.7-or-26.x
+
+  - id: 701-07-cake-encap-pkt-len
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/701-07-v6.19-net-sched-sch_cake-account-for-encap-headers-in-qdisc-pkt-len.patch
+    dest: target/linux/generic/backport-6.12/701-07-v6.19-net-sched-sch_cake-account-for-encap-headers-in-qdisc-pkt-len.patch
+    origin: Linux upstream a41851bea7bf
+    retire_when:
+      expected_release: v25.12.7-or-26.x
+
+  - id: 703-01-flowtable-maxack
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/703-01-v6.14-netfilter-nft_flow_offload-clear-tcp-MAXACK-flag-bef.patch
+    dest: target/linux/generic/backport-6.12/703-01-v6.14-netfilter-nft_flow_offload-clear-tcp-MAXACK-flag-bef.patch
+    origin: Linux upstream v6.14 d9d7b489416d (Florian Westphal)
+    retire_when:
+      file_exists_in_upstream: target/linux/generic/backport-6.12/703-01-v6.14-netfilter-nft_flow_offload-clear-tcp-MAXACK-flag-bef.patch
+      expected_release: v25.12.7-or-26.x
+
+  - id: 703-02-flowtable-closing-state
+    scope: generic
+    kind: kernel-backport
+    src: patches/generic/kernel-6.12/backport/703-02-v6.14-netfilter-flowtable-add-CLOSING-state.patch
+    dest: target/linux/generic/backport-6.12/703-02-v6.14-netfilter-flowtable-add-CLOSING-state.patch
+    origin: Linux upstream v6.14 fdbaf5163331 (Pablo Neira Ayuso)
+    retire_when:
+      file_exists_in_upstream: target/linux/generic/backport-6.12/703-02-v6.14-netfilter-flowtable-add-CLOSING-state.patch
+      expected_release: v25.12.7-or-26.x
+
+  - id: 999-723-dsa-rcv-napi
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-723-net-dsa-dsa_switch_rcv_napi-for-a-conduit-driver-s-NAPI.patch
+    dest: target/linux/generic/hack-6.12/999-723-net-dsa-dsa_switch_rcv_napi-for-a-conduit-driver-s-NAPI.patch
+    origin: OddBlueDog/openwrt@milkflint-25.12 (generic DSA NAPI helper; inert unless called by conduit driver)
+    retire_when:
+      expected_release: upstream-dsa
+
+  - id: 400-mac80211-ft-key-defer
+    scope: generic
+    kind: mac80211-subsys
+    src: patches/generic/mac80211/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch
+    dest: package/kernel/mac80211/patches/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch
+    origin: openwrt/openwrt PR #23181 (Andrea Covelli — fixes WPA3/PMF 802.11r key addition failed)
+    retire_when:
+      file_exists_in_upstream: package/kernel/mac80211/patches/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch
+      expected_release: v25.12.7-or-26.x
+
   - id: 999-714-sfo-sqm-compat
     scope: generic
     kind: kernel-hack
@@ -121,3 +196,57 @@ patches:
     origin: ARK Linux 6.12 port inspired by pesa1234 999-9915 (4 dedicated high QDMA TX queues 12..15 / 8..11 above DSA 3..7)
     retire_when:
       expected_release: upstream-mtk
+
+  - id: 990-14-mtk-rx-dim-max-us
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch
+    dest: target/linux/mediatek/patches-6.12/990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch
+    origin: OddBlueDog/openwrt@milkflint-25.12 (default 0=upstream; runtime sysfs cap via hw-tune.sh)
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 990-19-mtk-dsa-gro
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/990-19-net-ethernet-mtk_eth_soc-dsa_gro-the-switch-s-frames-into-GRO-in-one-NAPI-pass.patch
+    dest: target/linux/mediatek/patches-6.12/990-19-net-ethernet-mtk_eth_soc-dsa_gro-the-switch-s-frames-into-GRO-in-one-NAPI-pass.patch
+    origin: OddBlueDog/openwrt@milkflint-25.12 (refreshed for stock 25.12.6 mtk_eth_soc.c; default OFF via dsa_gro=0)
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 995-01-mtk-wed-wdma-resv
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-01-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
+    dest: target/linux/mediatek/patches-6.12/995-01-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
+    origin: Linux upstream c0ef04232f9f (Shiji Yang)
+    retire_when:
+      expected_release: v25.12.7
+
+  - id: 995-02-mtk-wed-rx-reset
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
+    dest: target/linux/mediatek/patches-6.12/995-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
+    origin: Linux upstream 7180a42d8e61 (Zhi-Jun You)
+    retire_when:
+      expected_release: v25.12.7
+
+  - id: 995-03-mtk-wed-detach-rings
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
+    dest: target/linux/mediatek/patches-6.12/995-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
+    origin: Linux upstream 5b8d12512cbd (Zhi-Jun You)
+    retire_when:
+      expected_release: v25.12.7
+
+  - id: 995-04-mtk-wed-dma-unmap-size
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch
+    dest: target/linux/mediatek/patches-6.12/995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch
+    origin: Linux upstream ff5a2a7acec1 (Thomas Fourier)
+    retire_when:
+      expected_release: v25.12.7

@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: OddBlueDog <3959851+OddBlueDog@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 11:13:00 +0000
+Subject: [PATCH] net: ethernet: mtk_eth_soc: dsa_gro switch, single-pass DSA GRO (opt-in OFF)
+
+Refreshed for stock OpenWrt 25.12.6 Linux 6.12.112 mtk_eth_soc.c (without 990-01..10 RSS
+or 990-18). Default OFF (dsa_gro=0) for safe runtime A/B evaluation via sysfs.
+---
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -2406,6 +2406,29 @@ out:
+ 	return act;
+ }
+ 
++static bool dsa_gro;
++module_param(dsa_gro, bool, 0644);
++MODULE_PARM_DESC(dsa_gro, "Feed DSA conduit RX frames directly into user port GRO in one NAPI pass (0=upstream default)");
++
++static bool mtk_dsa_rcv_here(struct net_device *dev, const struct sk_buff *skb)
++{
++	if (!READ_ONCE(dsa_gro) || skb->protocol != htons(ETH_P_XDSA))
++		return false;
++	if (!list_empty(&dev->ptype_all) || !list_empty(&dev->ptype_specific) ||
++	    rcu_access_pointer(dev->rx_handler) ||
++	    rcu_access_pointer(dev->xdp_prog))
++		return false;
++#ifdef CONFIG_NET_XGRESS
++	if (rcu_access_pointer(dev->tcx_ingress))
++		return false;
++#endif
++#ifdef CONFIG_NETFILTER_INGRESS
++	if (rcu_access_pointer(dev->nf_hooks_ingress))
++		return false;
++#endif
++	return true;
++}
++
+ static int mtk_poll_rx(struct napi_struct *napi, int budget,
+ 		       struct mtk_eth *eth)
+ {
+@@ -2590,6 +2617,13 @@ static int mtk_poll_rx(struct napi_struct *napi, int budget,
+ 			mtk_ppe_check_skb(eth->ppe[ppe_idx], skb, hash);
+ 
+ 		skb_record_rx_queue(skb, 0);
++#if IS_REACHABLE(CONFIG_NET_DSA)
++		if (mtk_dsa_rcv_here(netdev, skb)) {
++			skb = dsa_switch_rcv_napi(skb);
++			if (!skb)
++				goto skip_rx;
++		}
++#endif
+ 		napi_gro_receive(napi, skb);
+ 
+ skip_rx:

@@ -1,0 +1,31 @@
+From d7010be1ba2337372ea32142951858f936c26e0d Mon Sep 17 00:00:00 2001
+From: Jamal Hadi Salim <jhs@mojatatu.com>
+Date: Tue, 20 Oct 2026 07:00:06 -0400
+Subject: [PATCH] net/sched/sch_cake: reduce parent backlog when clearing a tin
+
+Upstream Linux commit d7010be1ba23 backported cleanly onto OpenWrt 25.12
+Linux 6.12.112 + 701-03..05.
+
+Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
+Acked-by: Toke Hoiland-Jorgensen <toke@toke.dk>
+---
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -2596,10 +2596,17 @@ static void cake_configure_rates(struct Qdisc *sch, u64 rate, bool rate_adjust)
+ 	}
+ 
+ 	if (!rate_adjust) {
++		u32 backlog = sch->qstats.backlog, qlen = sch->q.qlen;
++
+ 		for (c = qd->tin_cnt; c < CAKE_MAX_TINS; c++) {
+ 			cake_clear_tin(sch, c);
+ 			qd->tins[c].cparams.mtu_time = qd->tins[ft].cparams.mtu_time;
+ 		}
++
++		backlog -= sch->qstats.backlog;
++		qlen -= sch->q.qlen;
++		if (qlen)
++			qdisc_tree_reduce_backlog(sch, qlen, backlog);
+ 	}
+ 
+ 	qd->rate_ns   = qd->tins[ft].tin_rate_ns;

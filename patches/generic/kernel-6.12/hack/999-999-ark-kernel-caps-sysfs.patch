@@ -9,7 +9,7 @@ diff --git a/kernel/ksysfs.c b/kernel/ksysfs.c
 index 1bab21b..24f55ed 100644
 --- a/kernel/ksysfs.c
 +++ b/kernel/ksysfs.c
-@@ -258,7 +258,24 @@ static struct bin_attribute notes_attr __ro_after_init  = {
+@@ -258,7 +258,29 @@ static struct bin_attribute notes_attr __ro_after_init  = {
  struct kobject *kernel_kobj;
  EXPORT_SYMBOL_GPL(kernel_kobj);
  
@@ -17,13 +17,18 @@ index 1bab21b..24f55ed 100644
 +			     struct kobj_attribute *attr, char *buf)
 +{
 +	return sysfs_emit(buf,
++		"ark_rev=2\n"
 +		"cake_mq_701_03=1\n"
++		"cake_upstream_701=1\n"
++		"flow_closing_703=1\n"
 +		"sfo_post_ifb=1\n"
 +		"sfo_bridger_999_714=1\n"
 +		"pppoe_rcu=1\n"
 +#ifdef CONFIG_NET_MEDIATEK_SOC
 +		"mtk_wan_tx_mq=1\n"
 +		"mtk_wan_tx_queues=4\n"
++		"mtk_rx_dim_cap=1\n"
++		"mtk_dsa_gro=1\n"
 +#endif
 +		"profile=ark-25.12\n");
 +}

@@ -76,8 +76,11 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 	fi
 
 	echo "[INFO] Launching offline OpenWrt build in case-sensitive volume (ark-kernel-work-vol) ..."
+	TTY_FLAG=""
+	[ -t 0 ] && [ -t 1 ] && TTY_FLAG="-t"
 	if [ -n "$LOCAL_APK_MOUNT" ]; then
-		exec "$CTR" run --rm -t \
+		# shellcheck disable=SC2086
+		exec "$CTR" run --rm $TTY_FLAG \
 			-e ARK_INSIDE_CONTAINER=1 \
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
@@ -90,7 +93,8 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 			-v ark-kernel-ccache-vol:/ccache \
 			ark-kernel-builder:24.04 "$@"
 	else
-		exec "$CTR" run --rm -t \
+		# shellcheck disable=SC2086
+		exec "$CTR" run --rm $TTY_FLAG \
 			-e ARK_INSIDE_CONTAINER=1 \
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
@@ -130,7 +134,7 @@ if [ -n "${OPENWRT_SHA:-}" ] && [ "$ACTUAL_SHA" != "$OPENWRT_SHA" ]; then
 	exit 1
 fi
 git -C "$OWRT_DIR" checkout -- .
-git -C "$OWRT_DIR" clean -fd package/base-files "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
+git -C "$OWRT_DIR" clean -fd package/base-files package/kernel/mac80211/patches/subsys "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
 # Guard against historical umask 077 checkouts/builds that leave /sbin, /bin or /etc 0700 inside base-files.apk (breaks ubusd on boot!)
 if { [ -d "$OWRT_DIR/package/base-files/files/sbin" ] && [ "$(stat -c '%a' "$OWRT_DIR/package/base-files/files/sbin" 2>/dev/null || echo 755)" != "755" ]; } \
 	|| find "$OWRT_DIR/package/base-files/files" -type d -perm 700 2>/dev/null | grep -q .; then
@@ -150,7 +154,7 @@ for _bad_pkgdir in $(find "$OWRT_DIR"/build_dir/target-aarch64_cortex-a53_* -max
 	fi
 done
 
-echo "=== [2/6] Applying ARK Router Kernel surgical patch queue (12 patches) ==="
+echo "=== [2/6] Applying ARK Router Kernel surgical patch queue ==="
 sh "$REPO_RO/scripts/apply-patches.sh" "$OWRT_DIR" target-filogic
 
 echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + kmods + ImageBuilder (mode=$MODE) ==="
@@ -175,14 +179,16 @@ openssl ec -in private-key.pem -pubout -out public-key.pem
 umask 022
 chmod 644 public-key.pem
 make defconfig
+# Clean stale target artifacts when switching build modes/revs (different vermagic or KERNEL_CFLAGS)
+LAST_MODE="$(cat "$OWRT_DIR/.ark-last-mode" 2>/dev/null || true)"
+if [ "$LAST_MODE" != "${MODE}:${REL_TAG}" ]; then
+	make target/linux/clean
+	rm -rf "$OWRT_DIR/bin/targets/mediatek/filogic" \
+		"$OWRT_DIR"/build_dir/target-aarch64_cortex-a53_*/linux-mediatek_filogic/backports-* 2>/dev/null || true
+fi
+printf '%s\n' "${MODE}:${REL_TAG}" > "$OWRT_DIR/.ark-last-mode"
 make target/linux/prepare V=s
 make download -j8
-# Clean stale target artifacts when switching build modes/configs (different vermagic)
-LAST_MODE="$(cat "$OWRT_DIR/.ark-last-mode" 2>/dev/null || true)"
-if [ "$LAST_MODE" != "$MODE" ]; then
-	rm -rf "$OWRT_DIR/bin/targets/mediatek/filogic"
-fi
-printf '%s\n' "$MODE" > "$OWRT_DIR/.ark-last-mode"
 make -j"$NPROC" V=sc
 
 echo "=== [4/6] Extracting vermagic, signing R2 split feeds & baking self-contained custom ImageBuilder ==="

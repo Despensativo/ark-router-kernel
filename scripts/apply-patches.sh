@@ -46,9 +46,10 @@ copy_patch_dir() {
 	done
 }
 
-# 1. Generic kernel patches (arch-independent)
+# 1. Generic kernel & wireless backports patches (arch-independent)
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/backport" "$OWRT_DIR/target/linux/generic/backport-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/hack" "$OWRT_DIR/target/linux/generic/hack-${LINUX_PATCHVER}"
+copy_patch_dir "$REPO_DIR/patches/generic/mac80211/subsys" "$OWRT_DIR/package/kernel/mac80211/patches/subsys"
 
 # 2. Target-specific kernel patches (e.g. target-filogic -> target/linux/mediatek/patches-6.12)
 case "$SCOPE" in

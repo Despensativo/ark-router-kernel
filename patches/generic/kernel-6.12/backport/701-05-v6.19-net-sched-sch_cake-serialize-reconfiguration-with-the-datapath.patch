@@ -1,0 +1,92 @@
+From d23a16d907dc991614eb301830bff8e5b713fb56 Mon Sep 17 00:00:00 2001
+From: Jamal Hadi Salim <jhs@mojatatu.com>
+Date: Tue, 20 Oct 2026 07:00:05 -0400
+Subject: [PATCH] net/sched/sch_cake: serialize reconfiguration with the datapath
+
+Upstream Linux commit d23a16d907dc backported cleanly onto OpenWrt 25.12
+Linux 6.12.112 + 701-03/701-04 (without out-of-tree sch_cake forks).
+
+Signed-off-by: Jamal Hadi Salim <jhs@mojatatu.com>
+Acked-by: Toke Hoiland-Jorgensen <toke@toke.dk>
+---
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -1899,7 +1899,8 @@ static s32 cake_enqueue(struct sk_buff *skb, struct Qdisc *sch,
+ 			if (ktime_after(now,
+ 					ktime_add_ms(q->last_reconfig_time,
+ 						     250))) {
+-				q->config->rate_bps = (q->avg_peak_bandwidth * 15) >> 4;
++				WRITE_ONCE(q->config->rate_bps,
++					   (q->avg_peak_bandwidth * 15) >> 4);
+ 				q->last_reconfig_time = now;
+ 				cake_reconfigure(sch);
+ 			}
+@@ -2012,7 +2013,8 @@ static struct sk_buff *cake_dequeue(struct Qdisc *sch)
+ 	    now - q->last_checked_active >= q->config->sync_time) {
+ 		struct net_device *dev = qdisc_dev(sch);
+ 		struct cake_sched_data *other_priv;
+-		u64 new_rate = q->config->rate_bps;
++		u64 rate = READ_ONCE(q->config->rate_bps);
++		u64 new_rate = rate;
+ 		u64 other_qlen, other_last_active;
+ 		struct Qdisc *other_sch;
+ 		u32 num_active_qs = 1;
+@@ -2033,7 +2035,7 @@ static struct sk_buff *cake_dequeue(struct Qdisc *sch)
+ 		}
+ 
+ 		if (num_active_qs > 1)
+-			new_rate = div64_u64(q->config->rate_bps, num_active_qs);
++			new_rate = div64_u64(rate, num_active_qs);
+ 
+ 		cake_configure_rates(sch, new_rate, true);
+ 		q->last_checked_active = now;
+@@ -2609,13 +2611,14 @@ static void cake_reconfigure(struct Qdisc *sch)
+ {
+ 	struct cake_sched_data *qd = qdisc_priv(sch);
+ 	struct cake_sched_config *q = qd->config;
++	u64 rate_bps = READ_ONCE(q->rate_bps);
+ 
+-	cake_configure_rates(sch, qd->config->rate_bps, false);
++	cake_configure_rates(sch, rate_bps, false);
+ 
+ 	if (q->buffer_config_limit) {
+ 		qd->buffer_limit = q->buffer_config_limit;
+-	} else if (q->rate_bps) {
+-		u64 t = q->rate_bps * q->interval;
++	} else if (rate_bps) {
++		u64 t = rate_bps * q->interval;
+ 
+ 		do_div(t, USEC_PER_SEC / 4);
+ 		qd->buffer_limit = max_t(u32, t, 4U << 20);
+@@ -2767,9 +2770,12 @@ static int cake_change(struct Qdisc *sch, struct nlattr *opt,
+ 		return -EOPNOTSUPP;
+ 	}
+ 
++	if (qd->tins)
++		sch_tree_lock(sch);
++
+ 	ret = cake_config_change(q, opt, extack, &overhead_changed);
+ 	if (ret)
+-		return ret;
++		goto unlock;
+ 
+ 	if (overhead_changed) {
+ 		qd->max_netlen = 0;
+@@ -2778,13 +2784,13 @@ static int cake_change(struct Qdisc *sch, struct nlattr *opt,
+ 		qd->min_adjlen = ~0;
+ 	}
+ 
+-	if (qd->tins) {
+-		sch_tree_lock(sch);
++	if (qd->tins)
+ 		cake_reconfigure(sch);
++unlock:
++	if (qd->tins)
+ 		sch_tree_unlock(sch);
+-	}
+ 
+-	return 0;
++	return ret;
+ }
+ 
+ static void cake_destroy(struct Qdisc *sch)
