@@ -1,0 +1,64 @@
+# Fast single-profile validation config: Acer Predator Connect W6x (Stock Layout)
+# Builds ONLY acer_predator-w6x-stock + required kmods + online ImageBuilder (~3-6 min with warm cache).
+# Keep configs/filogic.diffconfig intact for full multi-model ALL_KMODS release builds after W6x validation.
+
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_mediatek_filogic_DEVICE_acer_predator-w6x-stock=y
+# CONFIG_TARGET_MULTI_PROFILE is not set
+# CONFIG_TARGET_ALL_PROFILES is not set
+# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_ALL_NONSHARED is not set
+# CONFIG_BUILDBOT is not set
+# CONFIG_COLLECT_KERNEL_DEBUG is not set
+# CONFIG_MAKE_TOOLCHAIN is not set
+# CONFIG_SDK is not set
+# CONFIG_BUILD_LOG is not set
+
+CONFIG_DEVEL=y
+CONFIG_BPF_TOOLCHAIN_HOST=y
+CONFIG_AUTOREMOVE=y
+CONFIG_SIGNED_PACKAGES=y
+
+# Lightweight online ImageBuilder (pulls userspace from official OpenWrt 25.12.6 CDN, bundles our custom kmods locally)
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+
+# W6x hardware + presets/router-full.pkgs + luci-app-ark-router-full + bridger required kmods
+CONFIG_PACKAGE_kmod-usb3=m
+CONFIG_PACKAGE_kmod-leds-ws2812b=m
+CONFIG_PACKAGE_kmod-mt7915e=m
+CONFIG_PACKAGE_kmod-mt7986-firmware=m
+CONFIG_PACKAGE_mt7986-wo-firmware=m
+CONFIG_PACKAGE_kmod-ppp=m
+CONFIG_PACKAGE_kmod-pppoe=m
+CONFIG_PACKAGE_kmod-sched=m
+CONFIG_PACKAGE_kmod-sched-core=m
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-sched-ctinfo=m
+CONFIG_PACKAGE_kmod-sched-act-police=m
+CONFIG_PACKAGE_kmod-sched-act-vlan=m
+CONFIG_PACKAGE_kmod-sched-bpf=m
+CONFIG_PACKAGE_kmod-sched-flower=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_kmod-nft-core=m
+CONFIG_PACKAGE_kmod-nft-nat=m
+CONFIG_PACKAGE_kmod-nft-fib=m
+CONFIG_PACKAGE_kmod-nft-offload=m
+CONFIG_PACKAGE_kmod-nft-compat=m
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=m
+CONFIG_PACKAGE_kmod-ipt-conntrack=m
+CONFIG_PACKAGE_kmod-ipt-conntrack-extra=m
+CONFIG_PACKAGE_kmod-ipt-ipopt=m
+CONFIG_PACKAGE_kmod-ipt-ipset=m
+CONFIG_PACKAGE_kmod-ipt-nat=m
+CONFIG_PACKAGE_kmod-ipt-raw=m
+CONFIG_PACKAGE_kmod-ip6tables=m
+CONFIG_PACKAGE_kmod-nf-ipt6=m
+CONFIG_PACKAGE_kmod-jool-netfilter=m
+CONFIG_PACKAGE_kmod-tcp-bbr=m
+CONFIG_PACKAGE_kmod-zram=m
+CONFIG_PACKAGE_kmod-tun=m
+CONFIG_PACKAGE_kmod-wireguard=m
+CONFIG_PACKAGE_kmod-macvlan=m

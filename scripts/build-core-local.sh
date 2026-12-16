@@ -4,9 +4,10 @@
 # on macOS Apple Silicon (native arm64, zero GitHub Actions dependence, zero cost).
 #
 # Usage:
-#   sh scripts/build-core-local.sh [pilot|flagship] [--no-ark-ui]
+#   sh scripts/build-core-local.sh [w6x|pilot|flagship] [--no-ark-ui]
 #
 # Modes:
+#   w6x                : Fast single-profile validation build (acer_predator-w6x-stock + required kmods ONLY)
 #   pilot    (default) : Builds kernel + ALL ~1,106 signed kmods + self-contained ImageBuilder +
 #                        acer_predator-w6x-stock, glinet_gl-mt6000, cudy_wr3000-v1 (16MB lab)
 #   flagship           : Builds all 10 flagship profiles from presets/flagship-models.json
@@ -23,7 +24,13 @@ REPO_DIR="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../upstream.env
 . "$REPO_DIR/upstream.env"
 
-REL_TAG="${ARK_RELEASE_TAG:-${OPENWRT_RELEASE}-${ARK_KERNEL_REV}}"
+if [ -n "${ARK_RELEASE_TAG:-}" ]; then
+	REL_TAG="$ARK_RELEASE_TAG"
+elif [ "$MODE" = "w6x" ]; then
+	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x"
+else
+	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}"
+fi
 FEED_BASE="${ARK_KMOD_FEED_BASE_OVERRIDE:-$ARK_KMOD_FEED_BASE}"
 PRIV_KEY="${ARK_SIGN_PRIV_KEY:-$REPO_DIR/private-key.pem}"
 
@@ -107,6 +114,7 @@ cleanup_secrets() {
 }
 trap cleanup_secrets EXIT INT TERM
 
+rm -rf "$OUT_ROOT/release"
 mkdir -p "$WORK_ROOT" "$OUT_ROOT/release" "$OUT_ROOT/r2"
 
 echo "=== [1/6] Preparing OpenWrt ${OPENWRT_TAG} (${OPENWRT_SHA}) ==="
@@ -124,11 +132,17 @@ git -C "$OWRT_DIR" clean -fd package/base-files "target/linux/generic/backport-$
 echo "=== [2/6] Applying ARK Router Kernel surgical patch queue (12 patches) ==="
 sh "$REPO_RO/scripts/apply-patches.sh" "$OWRT_DIR" target-filogic
 
-echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + all kmods + ImageBuilder ==="
+echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + kmods + ImageBuilder (mode=$MODE) ==="
 cd "$OWRT_DIR"
 ./scripts/feeds update -a
 ./scripts/feeds install -a
-cp -f "$REPO_RO/configs/filogic.diffconfig" .config
+if [ "$MODE" = "w6x" ]; then
+	DIFFCONFIG="$REPO_RO/configs/w6x-test.diffconfig"
+else
+	DIFFCONFIG="$REPO_RO/configs/filogic.diffconfig"
+fi
+echo "[INFO] Using diffconfig: $DIFFCONFIG"
+cp -f "$DIFFCONFIG" .config
 if [ -n "${CCACHE_DIR:-}" ]; then
 	echo "CONFIG_DEVEL=y" >> .config
 	echo "CONFIG_CCACHE=y" >> .config
@@ -141,6 +155,8 @@ umask 022
 make defconfig
 make target/linux/prepare V=s
 make download -j8
+# Clean stale target artifacts from any previous mode/vermagic before building
+rm -rf "$OWRT_DIR/bin/targets/mediatek/filogic"
 make -j"$NPROC" V=sc
 
 echo "=== [4/6] Extracting vermagic, signing R2 split feeds & baking self-contained custom ImageBuilder ==="
@@ -259,6 +275,8 @@ ARK_APK_DIR="$WORK_ROOT/ark-apk"
 rm -rf "$ARK_APK_DIR"
 mkdir -p "$ARK_APK_DIR"
 if [ "$INCLUDE_ARK_UI" = "1" ]; then
+	NEED_FLAVORS="full lite"
+	[ "$MODE" = "w6x" ] && NEED_FLAVORS="full"
 	LOCAL_FULL=""
 	LOCAL_LITE=""
 	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
@@ -269,7 +287,10 @@ if [ "$INCLUDE_ARK_UI" = "1" ]; then
 			[ -f "$_cand" ] && { LOCAL_LITE="$_cand"; break; }
 		done
 	fi
-	if [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
+	if [ "$MODE" = "w6x" ] && [ -n "$LOCAL_FULL" ]; then
+		echo "[INFO] Using local luci-app-ark-router-full .apk from $ARK_LOCAL_APK_DIR"
+		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
+	elif [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
 		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
 		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
 		stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages"
@@ -278,7 +299,7 @@ if [ "$INCLUDE_ARK_UI" = "1" ]; then
 		ARK_VER="${ARK_TAG#v}"
 		SUM_FILE="sha256sums-v${ARK_VER}.txt"
 		curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "$ARK_APK_DIR/${SUM_FILE}"
-		for flv in full lite; do
+		for flv in $NEED_FLAVORS; do
 			PKG_NAME="$(ark_pkg_name "$flv")"
 			APK_FILE="${PKG_NAME}-${ARK_VER}.apk"
 			curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "$ARK_APK_DIR/${APK_FILE}"
@@ -303,7 +324,9 @@ build_one() {
 	cp -f "$IB_SUBDIR"/bin/targets/*/*/*"${_prof}"* "$OUT_ROOT/release/"
 }
 
-if [ "$MODE" = "flagship" ]; then
+if [ "$MODE" = "w6x" ]; then
+	build_one "acer_predator-w6x-stock" "router-full" "full"
+elif [ "$MODE" = "flagship" ]; then
 	python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
 	while read -r p pr fl; do
 		build_one "$p" "$pr" "$fl"
