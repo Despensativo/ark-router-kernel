@@ -155,18 +155,30 @@ umask 022
 make defconfig
 make target/linux/prepare V=s
 make download -j8
-# Clean stale target artifacts from any previous mode/vermagic before building
-rm -rf "$OWRT_DIR/bin/targets/mediatek/filogic"
+# Clean stale target artifacts when switching build modes/configs (different vermagic)
+LAST_MODE="$(cat "$OWRT_DIR/.ark-last-mode" 2>/dev/null || true)"
+if [ "$LAST_MODE" != "$MODE" ]; then
+	rm -rf "$OWRT_DIR/bin/targets/mediatek/filogic"
+fi
+printf '%s\n' "$MODE" > "$OWRT_DIR/.ark-last-mode"
 make -j"$NPROC" V=sc
 
 echo "=== [4/6] Extracting vermagic, signing R2 split feeds & baking self-contained custom ImageBuilder ==="
-LINUX_BUILD_DIR="$(find "$OWRT_DIR"/build_dir/target-*/linux-mediatek_filogic -mindepth 1 -maxdepth 1 -type d -name 'linux-*' | head -n 1)"
-[ -n "$LINUX_BUILD_DIR" ] && [ -f "$LINUX_BUILD_DIR/.vermagic" ] || {
-	echo "ERROR: Could not locate built kernel dir or .vermagic under $OWRT_DIR/build_dir" >&2
-	exit 1
-}
-KVER_FULL="$(basename "$LINUX_BUILD_DIR" | sed 's/^linux-//')"
-VERMAGIC="$(tr -d ' \t\r\n' < "$LINUX_BUILD_DIR/.vermagic")"
+KERNEL_VER_FILE="$(find "$OWRT_DIR"/staging_dir/target-* -maxdepth 1 -type f -name 'kernel.version' | head -n 1)"
+if [ -n "$KERNEL_VER_FILE" ] && [ -s "$KERNEL_VER_FILE" ]; then
+	_kver_raw="$(tr -d ' \t\r\n' < "$KERNEL_VER_FILE")"
+	KVER_FULL="${_kver_raw%%~*}"
+	_kver_rest="${_kver_raw#*~}"
+	VERMAGIC="${_kver_rest%%-*}"
+else
+	VERMAGIC_FILE="$(find "$OWRT_DIR"/build_dir/target-*/linux-mediatek_filogic -maxdepth 2 -type f -name '.vermagic' | head -n 1)"
+	[ -n "$VERMAGIC_FILE" ] || {
+		echo "ERROR: Could not locate kernel.version or .vermagic under $OWRT_DIR" >&2
+		exit 1
+	}
+	KVER_FULL="$(basename "$(dirname "$VERMAGIC_FILE")" | sed 's/^linux-//')"
+	VERMAGIC="$(tr -d ' \t\r\n' < "$VERMAGIC_FILE")"
+fi
 [ -n "$KVER_FULL" ] && [ -n "$VERMAGIC" ] || {
 	echo "ERROR: Empty KVER_FULL='$KVER_FULL' or VERMAGIC='$VERMAGIC'" >&2
 	exit 1

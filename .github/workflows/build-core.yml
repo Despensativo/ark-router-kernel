@@ -131,10 +131,18 @@ jobs:
           set -euo pipefail
           REL="${{ steps.meta.outputs.release_tag }}"
           FEED_BASE="${VAR_FEED_BASE:-${{ steps.meta.outputs.feed_base }}}"
-          LINUX_BUILD_DIR="$(find openwrt/build_dir/target-*/linux-mediatek_filogic -mindepth 1 -maxdepth 1 -type d -name 'linux-*' | head -n 1)"
-          [ -n "$LINUX_BUILD_DIR" ] && [ -f "$LINUX_BUILD_DIR/.vermagic" ] || { echo "ERROR: .vermagic missing!" >&2; exit 1; }
-          KVER_FULL="$(basename "$LINUX_BUILD_DIR" | sed 's/^linux-//')"
-          VERMAGIC="$(tr -d ' \t\r\n' < "$LINUX_BUILD_DIR/.vermagic")"
+          KERNEL_VER_FILE="$(find openwrt/staging_dir/target-* -maxdepth 1 -type f -name 'kernel.version' | head -n 1)"
+          if [ -n "$KERNEL_VER_FILE" ] && [ -s "$KERNEL_VER_FILE" ]; then
+            _kver_raw="$(tr -d ' \t\r\n' < "$KERNEL_VER_FILE")"
+            KVER_FULL="${_kver_raw%%~*}"
+            _kver_rest="${_kver_raw#*~}"
+            VERMAGIC="${_kver_rest%%-*}"
+          else
+            VERMAGIC_FILE="$(find openwrt/build_dir/target-*/linux-mediatek_filogic -maxdepth 2 -type f -name '.vermagic' | head -n 1)"
+            [ -n "$VERMAGIC_FILE" ] || { echo "ERROR: kernel.version / .vermagic missing!" >&2; exit 1; }
+            KVER_FULL="$(basename "$(dirname "$VERMAGIC_FILE")" | sed 's/^linux-//')"
+            VERMAGIC="$(tr -d ' \t\r\n' < "$VERMAGIC_FILE")"
+          fi
           echo "kver_full=${KVER_FULL}" >> "$GITHUB_OUTPUT"
           echo "vermagic=${VERMAGIC}" >> "$GITHUB_OUTPUT"
           echo "Built kernel=${KVER_FULL} vermagic=${VERMAGIC}"
