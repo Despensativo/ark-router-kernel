@@ -17,8 +17,10 @@ CONFIG_SIGNED_PACKAGES=y
 CONFIG_BUILDBOT=y
 
 # Use host LLVM/Clang (>= 12; Ubuntu 24.04 ships LLVM 18) for eBPF targets instead of building LLVM 21 from source
+# Auto-remove completed package build_dir trees (prevents 87x u-boot + 43x ATF from exhausting 60 GB disk / 4M inodes)
 CONFIG_DEVEL=y
 CONFIG_BPF_TOOLCHAIN_HOST=y
+CONFIG_AUTOREMOVE=y
 
 # Generate lightweight online ImageBuilder (~564 MB .tar.zst, pulls userspace from official OpenWrt CDN)
 CONFIG_IB=y

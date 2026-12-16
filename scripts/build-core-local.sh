@@ -143,12 +143,58 @@ make target/linux/prepare V=s
 make download -j8
 make -j"$NPROC" V=sc
 
-echo "=== [4/6] Extracting vermagic & baking self-contained custom ImageBuilder ==="
-KMOD_DIR="$(find "$OWRT_DIR/bin/targets/mediatek/filogic/kmods" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-KDIR_BN="$(basename "$KMOD_DIR")"
-KVER_FULL="${KDIR_BN%%-1-*}"
-VERMAGIC="${KDIR_BN##*-1-}"
+echo "=== [4/6] Extracting vermagic, signing R2 split feeds & baking self-contained custom ImageBuilder ==="
+LINUX_BUILD_DIR="$(find "$OWRT_DIR"/build_dir/target-*/linux-mediatek_filogic -mindepth 1 -maxdepth 1 -type d -name 'linux-*' | head -n 1)"
+[ -n "$LINUX_BUILD_DIR" ] && [ -f "$LINUX_BUILD_DIR/.vermagic" ] || {
+	echo "ERROR: Could not locate built kernel dir or .vermagic under $OWRT_DIR/build_dir" >&2
+	exit 1
+}
+KVER_FULL="$(basename "$LINUX_BUILD_DIR" | sed 's/^linux-//')"
+VERMAGIC="$(tr -d ' \t\r\n' < "$LINUX_BUILD_DIR/.vermagic")"
+[ -n "$KVER_FULL" ] && [ -n "$VERMAGIC" ] || {
+	echo "ERROR: Empty KVER_FULL='$KVER_FULL' or VERMAGIC='$VERMAGIC'" >&2
+	exit 1
+}
 echo "[OK] Kernel=${KVER_FULL} | vermagic=${VERMAGIC}"
+
+# OpenWrt 25.12 make world outputs both kmod-*.apk (~1,106) and target packages (~91) into bin/targets/<t>/<s>/packages/.
+# Split into official OpenWrt CDN layout for R2: kmods/<kver>-1-<vermagic>/ and packages/, signing both packages.adb
+# with private-key.pem BEFORE scrubbing private-key.pem from the tree.
+TARGET_PKG_SRC="$OWRT_DIR/bin/targets/mediatek/filogic/packages"
+R2_KMOD_DIR="$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/kmods/${KVER_FULL}-1-${VERMAGIC}"
+R2_PKG_DIR="$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/packages"
+rm -rf "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/kmods" "$R2_PKG_DIR"
+mkdir -p "$R2_KMOD_DIR" "$R2_PKG_DIR"
+
+for _apk in "$TARGET_PKG_SRC"/*.apk; do
+	[ -f "$_apk" ] || continue
+	case "$(basename "$_apk")" in
+		kmod-*.apk) cp -f "$_apk" "$R2_KMOD_DIR/" ;;
+		*)          cp -f "$_apk" "$R2_PKG_DIR/" ;;
+	esac
+done
+
+APK_HOST="$OWRT_DIR/staging_dir/host/bin/apk"
+for _feed_dir in "$R2_KMOD_DIR" "$R2_PKG_DIR"; do
+	(
+		cd "$_feed_dir"
+		"$APK_HOST" mkndx \
+			--root "$OWRT_DIR" \
+			--keys-dir "$OWRT_DIR" \
+			--allow-untrusted \
+			--sign "$OWRT_DIR/private-key.pem" \
+			--output packages.adb \
+			*.apk
+		"$APK_HOST" adbdump --format json packages.adb | \
+			"$OWRT_DIR/scripts/make-index-json.py" -f apk -a "aarch64_cortex-a53" - > index.json
+	)
+done
+KMOD_COUNT="$(find "$R2_KMOD_DIR" -maxdepth 1 -name '*.apk' | wc -l | tr -d ' ')"
+TPKG_COUNT="$(find "$R2_PKG_DIR" -maxdepth 1 -name '*.apk' | wc -l | tr -d ' ')"
+echo "[OK] Signed R2 feeds: kmods=${KMOD_COUNT} | target_pkgs=${TPKG_COUNT}"
+
+# Scrub private key from OpenWrt tree immediately after Stage 1 & R2 index signing finish
+rm -f "$OWRT_DIR/private-key.pem"
 
 RAW_IB="$(find "$OWRT_DIR/bin/targets/mediatek/filogic" -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
 [ -n "$RAW_IB" ] || { echo "ERROR: ImageBuilder tarball not found!" >&2; exit 1; }
@@ -161,8 +207,8 @@ IB_SUBDIR="$(find "$STAGE_IB" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
 
 # Bundle ALL custom kmods (~43 MB) & target packages inside ImageBuilder/packages/
 # and remove upstream stock target/kmod URLs from repositories so ImageBuilder NEVER pulls wrong-vermagic kmods.
-cp -f "$KMOD_DIR"/*.apk "$IB_SUBDIR/packages/"
-cp -f "$OWRT_DIR/bin/targets/mediatek/filogic/packages"/*.apk "$IB_SUBDIR/packages/"
+cp -f "$TARGET_PKG_SRC"/*.apk "$IB_SUBDIR/packages/"
+rm -f "$IB_SUBDIR/packages/packages.adb"
 if [ -f "$IB_SUBDIR/repositories" ]; then
 	grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
 	mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
@@ -178,15 +224,6 @@ sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediate
 HOST_ARCH="$(uname -m)"
 IB_OUT="ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-${HOST_ARCH}.tar.zst"
 tar --zstd -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
-
-# Stage signed kmods (~43 MB) + target packages for optional Cloudflare R2 upload
-mkdir -p "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic"
-rm -rf "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/kmods" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/packages"
-cp -a "$OWRT_DIR/bin/targets/mediatek/filogic/kmods" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/"
-cp -a "$OWRT_DIR/bin/targets/mediatek/filogic/packages" "$OUT_ROOT/r2/${REL_TAG}/targets/mediatek/filogic/"
-
-# Scrub private key from OpenWrt tree immediately after Stage 1 signing finishes
-rm -f "$OWRT_DIR/private-key.pem"
 
 echo "=== [5/6] Assembling firmware images via custom ImageBuilder (mode=$MODE) ==="
 ark_pkg_name() {

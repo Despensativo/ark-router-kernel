@@ -131,13 +131,44 @@ jobs:
           set -euo pipefail
           REL="${{ steps.meta.outputs.release_tag }}"
           FEED_BASE="${VAR_FEED_BASE:-${{ steps.meta.outputs.feed_base }}}"
-          KMOD_DIR="$(find openwrt/bin/targets/mediatek/filogic/kmods -mindepth 1 -maxdepth 1 -type d | head -n 1)"
-          KDIR_BN="$(basename "$KMOD_DIR")"
-          KVER_FULL="${KDIR_BN%%-1-*}"
-          VERMAGIC="${KDIR_BN##*-1-}"
+          LINUX_BUILD_DIR="$(find openwrt/build_dir/target-*/linux-mediatek_filogic -mindepth 1 -maxdepth 1 -type d -name 'linux-*' | head -n 1)"
+          [ -n "$LINUX_BUILD_DIR" ] && [ -f "$LINUX_BUILD_DIR/.vermagic" ] || { echo "ERROR: .vermagic missing!" >&2; exit 1; }
+          KVER_FULL="$(basename "$LINUX_BUILD_DIR" | sed 's/^linux-//')"
+          VERMAGIC="$(tr -d ' \t\r\n' < "$LINUX_BUILD_DIR/.vermagic")"
           echo "kver_full=${KVER_FULL}" >> "$GITHUB_OUTPUT"
           echo "vermagic=${VERMAGIC}" >> "$GITHUB_OUTPUT"
           echo "Built kernel=${KVER_FULL} vermagic=${VERMAGIC}"
+
+          # Split OpenWrt 25.12 bin/targets/.../packages/ into official CDN layout (kmods/<kver>-1-<vermagic>/ + packages/)
+          # and generate ECDSA-signed packages.adb + index.json BEFORE scrubbing private-key.pem.
+          TARGET_PKG_SRC="openwrt/bin/targets/mediatek/filogic/packages"
+          R2_KMOD_DIR="stage-out/r2/${REL}/targets/mediatek/filogic/kmods/${KVER_FULL}-1-${VERMAGIC}"
+          R2_PKG_DIR="stage-out/r2/${REL}/targets/mediatek/filogic/packages"
+          mkdir -p "$R2_KMOD_DIR" "$R2_PKG_DIR"
+          for _apk in "$TARGET_PKG_SRC"/*.apk; do
+            [ -f "$_apk" ] || continue
+            case "$(basename "$_apk")" in
+              kmod-*.apk) cp -f "$_apk" "$R2_KMOD_DIR/" ;;
+              *)          cp -f "$_apk" "$R2_PKG_DIR/" ;;
+            esac
+          done
+          APK_HOST="$(pwd)/openwrt/staging_dir/host/bin/apk"
+          OWRT_ABS="$(pwd)/openwrt"
+          for _feed_dir in "$R2_KMOD_DIR" "$R2_PKG_DIR"; do
+            (
+              cd "$_feed_dir"
+              "$APK_HOST" mkndx \
+                --root "$OWRT_ABS" \
+                --keys-dir "$OWRT_ABS" \
+                --allow-untrusted \
+                --sign "$OWRT_ABS/private-key.pem" \
+                --output packages.adb \
+                *.apk
+              "$APK_HOST" adbdump --format json packages.adb | \
+                "$OWRT_ABS/scripts/make-index-json.py" -f apk -a "aarch64_cortex-a53" - > index.json
+            )
+          done
+          rm -f openwrt/private-key.pem
 
           # Verify custom ImageBuilder exists and inject ark-files/ (hybrid distfeeds + ECDSA pubkey + ROM caps)
           RAW_IB="$(find openwrt/bin/targets/mediatek/filogic -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
@@ -147,8 +178,8 @@ jobs:
           IB_SUBDIR="$(find stage-ib -mindepth 1 -maxdepth 1 -type d | head -n 1)"
           # Bundle all custom kmods + target packages inside ImageBuilder/packages/
           # and strip upstream stock target/kmod URLs from repositories to prevent vermagic mismatches.
-          cp -f "$KMOD_DIR"/*.apk "$IB_SUBDIR/packages/"
-          cp -f openwrt/bin/targets/mediatek/filogic/packages/*.apk "$IB_SUBDIR/packages/"
+          cp -f "$TARGET_PKG_SRC"/*.apk "$IB_SUBDIR/packages/"
+          rm -f "$IB_SUBDIR/packages/packages.adb"
           if [ -f "$IB_SUBDIR/repositories" ]; then
             grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
             mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
@@ -161,12 +192,7 @@ jobs:
           IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
           tar --zstd -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
           echo "ib_name=${IB_OUT}" >> "$GITHUB_OUTPUT"
-
-          # Stage kmods/ and target packages/ for Cloudflare R2
-          mkdir -p "stage-out/r2/${REL}/targets/mediatek/filogic"
-          cp -a openwrt/bin/targets/mediatek/filogic/kmods "stage-out/r2/${REL}/targets/mediatek/filogic/"
-          cp -a openwrt/bin/targets/mediatek/filogic/packages "stage-out/r2/${REL}/targets/mediatek/filogic/"
-          du -sh "stage-out/r2/${REL}/targets/mediatek/filogic/kmods" "stage-out/${IB_OUT}"
+          du -sh "$R2_KMOD_DIR" "stage-out/${IB_OUT}"
 
       - name: Sync signed kmod feed (~43 MB) to Cloudflare R2
         if: inputs.sync_r2 == true
