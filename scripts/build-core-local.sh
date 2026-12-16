@@ -242,6 +242,21 @@ if [ -f "$IB_SUBDIR/repositories" ]; then
 	mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
 fi
 
+# Fix upstream OpenWrt 25.12.6 ImageBuilder GetABISuffix bug: multi-tag lines like
+# "Tags: openwrt:abiversion=20201210 openwrt:section=libs" break "awk -F= '{print $2}'" into "20201210 openwrt:section".
+if [ -f "$IB_SUBDIR/Makefile" ]; then
+	python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+old = "grep openwrt:abiversion | awk -F= '\''{print $$2; exit}'\''"
+new = "grep -oE '\''openwrt:abiversion=[^[:space:]]+'\'' | head -n 1 | cut -d= -f2"
+txt = p.read_text()
+if old in txt:
+    p.write_text(txt.replace(old, new))
+    print("[OK] Patched ImageBuilder GetABISuffix multi-tag parser")
+' "$IB_SUBDIR/Makefile"
+fi
+
 # Inject ROM-only ark-files/ (ECDSA public key + hybrid distfeeds + fail-closed /usr/lib/ark-kernel/caps)
 mkdir -p "$IB_SUBDIR/ark-files/etc/apk/keys" "$IB_SUBDIR/keys"
 [ -d "$REPO_RO/files-common" ] && cp -a "$REPO_RO/files-common/." "$IB_SUBDIR/ark-files/"
@@ -251,7 +266,7 @@ sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediate
 
 HOST_ARCH="$(uname -m)"
 IB_OUT="ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-${HOST_ARCH}.tar.zst"
-tar --zstd -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
+tar -I "zstd -T0 --long=31 -6" -cf "$OUT_ROOT/release/$IB_OUT" -C "$STAGE_IB" "$(basename "$IB_SUBDIR")"
 
 echo "=== [5/6] Assembling firmware images via custom ImageBuilder (mode=$MODE) ==="
 ark_pkg_name() {

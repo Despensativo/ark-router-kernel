@@ -192,13 +192,24 @@ jobs:
             grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
             mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
           fi
+          if [ -f "$IB_SUBDIR/Makefile" ]; then
+            python3 -c '
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          old = "grep openwrt:abiversion | awk -F= '\''{print $$2; exit}'\''"
+          new = "grep -oE '\''openwrt:abiversion=[^[:space:]]+'\'' | head -n 1 | cut -d= -f2"
+          txt = p.read_text()
+          if old in txt:
+              p.write_text(txt.replace(old, new))
+          ' "$IB_SUBDIR/Makefile"
+          fi
           mkdir -p "$IB_SUBDIR/keys" "$IB_SUBDIR/ark-files/etc/apk/keys"
           cp -f openwrt/public-key.pem "$IB_SUBDIR/keys/ark-kernel.pem"
           cp -f openwrt/public-key.pem "$IB_SUBDIR/ark-files/etc/apk/keys/ark-kernel.pem"
           sh scripts/gen-distfeeds.sh "$IB_SUBDIR/ark-files" "$REL" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
 
           IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
-          tar --zstd -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
+          tar -I "zstd -T0 --long=31 -6" -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
           echo "ib_name=${IB_OUT}" >> "$GITHUB_OUTPUT"
           du -sh "$R2_KMOD_DIR" "stage-out/${IB_OUT}"
 
