@@ -5,7 +5,7 @@ ARG BUILDER_GID=1001
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    build-essential bzip2 ca-certificates ccache clang curl file flex bison \
+    build-essential bzip2 ca-certificates ccache clang llvm lld curl file flex bison \
     g++ gawk gettext git gosu libelf-dev libncurses-dev libssl-dev openssl \
     patch python3 python3-setuptools rsync swig time unzip wget xz-utils \
     zlib1g-dev zstd \

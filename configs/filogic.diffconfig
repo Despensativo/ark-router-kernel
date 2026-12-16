@@ -16,6 +16,10 @@ CONFIG_ALL_KMODS=y
 CONFIG_SIGNED_PACKAGES=y
 CONFIG_BUILDBOT=y
 
+# Use host LLVM/Clang (>= 12; Ubuntu 24.04 ships LLVM 18) for eBPF targets instead of building LLVM 21 from source
+CONFIG_DEVEL=y
+CONFIG_BPF_TOOLCHAIN_HOST=y
+
 # Generate lightweight online ImageBuilder (~564 MB .tar.zst, pulls userspace from official OpenWrt CDN)
 CONFIG_IB=y
 # CONFIG_IB_STANDALONE is not set

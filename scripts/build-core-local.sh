@@ -130,7 +130,9 @@ cd "$OWRT_DIR"
 ./scripts/feeds install -a
 cp -f "$REPO_RO/configs/filogic.diffconfig" .config
 if [ -n "${CCACHE_DIR:-}" ]; then
+	echo "CONFIG_DEVEL=y" >> .config
 	echo "CONFIG_CCACHE=y" >> .config
+	echo "CONFIG_CCACHE_DIR=\"${CCACHE_DIR}\"" >> .config
 fi
 umask 077
 cp -f "$PRIV_KEY" private-key.pem
@@ -139,7 +141,7 @@ umask 022
 make defconfig
 make target/linux/prepare V=s
 make download -j8
-make -j"$NPROC" || make -j1 V=s
+make -j"$NPROC" V=sc
 
 echo "=== [4/6] Extracting vermagic & baking self-contained custom ImageBuilder ==="
 KMOD_DIR="$(find "$OWRT_DIR/bin/targets/mediatek/filogic/kmods" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
