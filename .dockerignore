@@ -1,0 +1,13 @@
+.git/
+out/
+build/
+dist/
+openwrt/
+private-key.pem
+*.priv.pem
+*.key
+*.tar.zst
+*.bin
+*.itb
+.DS_Store
+._*
