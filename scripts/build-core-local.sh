@@ -28,6 +28,8 @@ if [ -n "${ARK_RELEASE_TAG:-}" ]; then
 	REL_TAG="$ARK_RELEASE_TAG"
 elif [ "$MODE" = "w6x" ]; then
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x"
+elif [ "$MODE" = "w6x-complete" ]; then
+	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x-complete"
 else
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}"
 fi
@@ -102,6 +104,7 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 fi
 
 # --- Inside Linux (native or container) ---
+umask 022
 WORK_ROOT="${ARK_WORK_ROOT:-/work}"
 OUT_ROOT="${ARK_OUT_ROOT:-/out}/${REL_TAG}"
 REPO_RO="${ARK_REPO_DIR:-$REPO_DIR}"
@@ -128,6 +131,24 @@ if [ -n "${OPENWRT_SHA:-}" ] && [ "$ACTUAL_SHA" != "$OPENWRT_SHA" ]; then
 fi
 git -C "$OWRT_DIR" checkout -- .
 git -C "$OWRT_DIR" clean -fd package/base-files "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
+# Guard against historical umask 077 checkouts/builds that leave /sbin, /bin or /etc 0700 inside base-files.apk (breaks ubusd on boot!)
+if { [ -d "$OWRT_DIR/package/base-files/files/sbin" ] && [ "$(stat -c '%a' "$OWRT_DIR/package/base-files/files/sbin" 2>/dev/null || echo 755)" != "755" ]; } \
+	|| find "$OWRT_DIR/package/base-files/files" -type d -perm 700 2>/dev/null | grep -q .; then
+	echo "[FIX] Normalizing world-readable/traversable permissions in $OWRT_DIR (protecting private keys)..."
+	chmod -R a+rX "$OWRT_DIR/package" "$OWRT_DIR/target" "$OWRT_DIR/include" "$OWRT_DIR/scripts" "$OWRT_DIR/feeds" 2>/dev/null || true
+fi
+# Always rebuild base-files & target rootfs staging cleanly under umask 022 (also ensures sysupgrade patch 001 is freshly packaged)
+rm -rf "$OWRT_DIR"/build_dir/target-*/linux-mediatek_filogic/base-files \
+	"$OWRT_DIR"/build_dir/target-*/root-mediatek \
+	"$OWRT_DIR"/bin/targets/mediatek/filogic/packages/base-files-*.apk 2>/dev/null || true
+# Clean any historical umask 077 .pkgdir directories (e.g. feeds/luci built before Dockerfile umask 022 fix)
+for _bad_pkgdir in $(find "$OWRT_DIR"/build_dir/target-aarch64_cortex-a53_* -maxdepth 3 -name '.pkgdir' -type d 2>/dev/null || true); do
+	if find "$_bad_pkgdir" -type d -perm 700 2>/dev/null | grep -q .; then
+		_pkg_build="$(dirname "$_bad_pkgdir")"
+		echo "[FIX] Removing stale umask-077 package build dir: $_pkg_build"
+		rm -rf "$_pkg_build"
+	fi
+done
 
 echo "=== [2/6] Applying ARK Router Kernel surgical patch queue (12 patches) ==="
 sh "$REPO_RO/scripts/apply-patches.sh" "$OWRT_DIR" target-filogic
@@ -136,7 +157,7 @@ echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + kmods
 cd "$OWRT_DIR"
 ./scripts/feeds update -a
 ./scripts/feeds install -a
-if [ "$MODE" = "w6x" ]; then
+if [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; then
 	DIFFCONFIG="$REPO_RO/configs/w6x-test.diffconfig"
 else
 	DIFFCONFIG="$REPO_RO/configs/filogic.diffconfig"
@@ -165,7 +186,8 @@ printf '%s\n' "$MODE" > "$OWRT_DIR/.ark-last-mode"
 make -j"$NPROC" V=sc
 
 echo "=== [4/6] Extracting vermagic, signing R2 split feeds & baking self-contained custom ImageBuilder ==="
-KERNEL_VER_FILE="$(find "$OWRT_DIR"/staging_dir/target-* -maxdepth 1 -type f -name 'kernel.version' | head -n 1)"
+KERNEL_VER_FILE="$(find "$OWRT_DIR"/staging_dir/target-aarch64_cortex-a53_* -maxdepth 1 -type f -name 'kernel.version' 2>/dev/null | head -n 1)"
+[ -n "$KERNEL_VER_FILE" ] || KERNEL_VER_FILE="$(find "$OWRT_DIR"/staging_dir/target-* -maxdepth 1 -type f -name 'kernel.version' | head -n 1)"
 if [ -n "$KERNEL_VER_FILE" ] && [ -s "$KERNEL_VER_FILE" ]; then
 	_kver_raw="$(tr -d ' \t\r\n' < "$KERNEL_VER_FILE")"
 	KVER_FULL="${_kver_raw%%~*}"
@@ -304,18 +326,28 @@ rm -rf "$ARK_APK_DIR"
 mkdir -p "$ARK_APK_DIR"
 if [ "$INCLUDE_ARK_UI" = "1" ]; then
 	NEED_FLAVORS="full lite"
-	[ "$MODE" = "w6x" ] && NEED_FLAVORS="full"
+	[ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ] && NEED_FLAVORS="full"
 	LOCAL_FULL=""
 	LOCAL_LITE=""
 	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
-		for _cand in "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full-[0-9]*.apk; do
+		for _cand in \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full.apk \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full-[0-9]*.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-full.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-full-[0-9]*.apk; do
 			[ -f "$_cand" ] && { LOCAL_FULL="$_cand"; break; }
 		done
-		for _cand in "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-lite.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router.apk "$ARK_LOCAL_APK_DIR"/luci-app-ark-router-[0-9]*.apk; do
+		for _cand in \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-lite.apk \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router.apk \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-[0-9]*.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-lite.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-[0-9]*.apk; do
 			[ -f "$_cand" ] && { LOCAL_LITE="$_cand"; break; }
 		done
 	fi
-	if [ "$MODE" = "w6x" ] && [ -n "$LOCAL_FULL" ]; then
+	if { [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; } && [ -n "$LOCAL_FULL" ]; then
 		echo "[INFO] Using local luci-app-ark-router-full .apk from $ARK_LOCAL_APK_DIR"
 		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
 	elif [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
@@ -353,7 +385,9 @@ build_one() {
 }
 
 if [ "$MODE" = "w6x" ]; then
-	build_one "acer_predator-w6x-stock" "router-full" "full"
+	build_one "acer_predator-w6x-stock" "${ARK_W6X_PRESET:-router-full}" "full"
+elif [ "$MODE" = "w6x-complete" ]; then
+	build_one "acer_predator-w6x-stock" "w6x-73-1-complete" "full"
 elif [ "$MODE" = "flagship" ]; then
 	python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
 	while read -r p pr fl; do
@@ -365,7 +399,32 @@ else
 	build_one "cudy_wr3000-v1" "router-lite-16mb" "lite"
 fi
 
-echo "=== [6/6] Generating SHA256SUMS & build metadata ==="
+echo "=== [6/6] Verifying SquashFS permissions (anti-0700 soft-brick gate) & generating SHA256SUMS ==="
+UNSQUASH="$OWRT_DIR/staging_dir/host/bin/unsquashfs4"
+if [ -x "$UNSQUASH" ]; then
+	for _bin in "$OUT_ROOT/release"/*-sysupgrade.bin; do
+		[ -f "$_bin" ] || continue
+		_chk_dir="$WORK_ROOT/perm-check"
+		rm -rf "$_chk_dir" && mkdir -p "$_chk_dir"
+		if tar -xf "$_bin" -C "$_chk_dir" 2>/dev/null; then
+			_root_sq="$(find "$_chk_dir" -maxdepth 2 -name root -type f | head -n 1)"
+			if [ -n "$_root_sq" ]; then
+				_sq_list="$("$UNSQUASH" -ll "$_root_sq")"
+				_bad_dirs="$(printf '%s\n' "$_sq_list" | grep -E '^d...------' | grep -vE ' squashfs-root/(root|etc/ssl/private)$' || true)"
+				_bad_web="$(printf '%s\n' "$_sq_list" | grep -E '^[-d]...------.* squashfs-root/(www(/|$)|usr/share/(luci|rpcd|ucode)(/|$)|etc/apk/keys(/|$)|etc/(passwd|group|openwrt_release)$)' || true)"
+				if [ -n "$_bad_dirs" ] || [ -n "$_bad_web" ]; then
+					echo "FATAL: Non-traversable/unreadable 0700/0600 paths detected inside $_bin:" >&2
+					[ -n "$_bad_dirs" ] && printf '%s\n' "$_bad_dirs" >&2
+					[ -n "$_bad_web" ] && printf '%s\n' "$_bad_web" >&2
+					rm -rf "$_chk_dir"
+					exit 1
+				fi
+				echo "[OK] SquashFS 0755/0644 permission gate passed for $(basename "$_bin")"
+			fi
+		fi
+		rm -rf "$_chk_dir"
+	done
+fi
 cat > "$OUT_ROOT/build-meta.env" <<EOF
 REL_TAG=${REL_TAG}
 OPENWRT_TAG=${OPENWRT_TAG}

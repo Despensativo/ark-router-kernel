@@ -39,6 +39,7 @@ RUN printf '%s\n' \
     '  chmod 600 /tmp/.ark-sign.pem' \
     '  export ARK_SIGN_PRIV_KEY=/tmp/.ark-sign.pem' \
     'fi' \
+    'umask 022' \
     'exec gosu builder "$@"' \
     > /usr/local/bin/ark-entrypoint.sh \
     && chmod 0755 /usr/local/bin/ark-entrypoint.sh

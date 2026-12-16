@@ -62,9 +62,16 @@ CONFIG_PACKAGE_kmod-zram=m
 CONFIG_PACKAGE_kmod-tun=m
 CONFIG_PACKAGE_kmod-wireguard=m
 CONFIG_PACKAGE_kmod-macvlan=m
+CONFIG_PACKAGE_kmod-usb-storage=m
+CONFIG_PACKAGE_kmod-usb-storage-uas=m
+CONFIG_PACKAGE_kmod-fs-exfat=m
+CONFIG_PACKAGE_kmod-fs-ext4=m
+CONFIG_PACKAGE_kmod-fs-ksmbd=m
+CONFIG_PACKAGE_kmod-fs-ntfs3=m
 
-# Target-specific non-kmod libraries/tools needed by router-full + luci-app-ark-router-full
+# Target-specific non-kmod libraries/tools needed by router-full + w6x-73-1-complete + luci-app-ark-router-full
 # (OpenWrt 25.12 places these in targets/<t>/<s>/packages/, which is stripped from CDN repositories)
+CONFIG_PACKAGE_block-mount=m
 CONFIG_PACKAGE_librt=m
 CONFIG_PACKAGE_libpthread=m
 CONFIG_PACKAGE_libatomic=m
