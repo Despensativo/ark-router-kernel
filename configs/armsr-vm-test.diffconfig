@@ -1,0 +1,65 @@
+# Fast QEMU ARM64 (armsr/armv8) VM validation config for ARK Router Kernel generic patches
+# Tests Linux 6.12.112 + 701-03 (cake_mq) + 999-714..717 (SFO post-IFB) + 625-v7.4-pppoe +
+# 999-999-ark-kernel-caps-sysfs + 001-sysupgrade live in qemu-system-aarch64 -M virt -accel hvf.
+
+CONFIG_TARGET_armsr=y
+CONFIG_TARGET_armsr_armv8=y
+CONFIG_TARGET_armsr_armv8_DEVICE_generic=y
+CONFIG_TARGET_ROOTFS_EXT4FS=y
+CONFIG_TARGET_ROOTFS_PARTSIZE=160
+# CONFIG_TARGET_ROOTFS_SQUASHFS is not set
+# CONFIG_TARGET_IMAGES_GZIP is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_ALL_NONSHARED is not set
+# CONFIG_IB is not set
+# CONFIG_SDK is not set
+# CONFIG_MAKE_TOOLCHAIN is not set
+# CONFIG_BUILDBOT is not set
+
+CONFIG_DEVEL=y
+CONFIG_BPF_TOOLCHAIN_HOST=y
+CONFIG_AUTOREMOVE=y
+CONFIG_CCACHE=y
+CONFIG_CCACHE_DIR="/ccache"
+
+# Core kernel modules & tools to test live in VM
+CONFIG_PACKAGE_kmod-sched=y
+CONFIG_PACKAGE_kmod-sched-core=y
+CONFIG_PACKAGE_kmod-sched-cake=y
+CONFIG_PACKAGE_kmod-sched-ctinfo=y
+CONFIG_PACKAGE_kmod-sched-act-police=y
+CONFIG_PACKAGE_kmod-ifb=y
+CONFIG_PACKAGE_kmod-nft-core=y
+CONFIG_PACKAGE_kmod-nft-nat=y
+CONFIG_PACKAGE_kmod-nft-fib=y
+CONFIG_PACKAGE_kmod-nft-offload=y
+CONFIG_PACKAGE_kmod-nft-compat=y
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=y
+CONFIG_PACKAGE_kmod-ppp=y
+CONFIG_PACKAGE_kmod-pppoe=y
+CONFIG_PACKAGE_kmod-veth=y
+CONFIG_PACKAGE_kmod-tcp-bbr=y
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_kmod-wireguard=y
+CONFIG_PACKAGE_kmod-zram=y
+CONFIG_PACKAGE_kmod-macvlan=y
+
+# Userspace stack for live traffic + SFO post-IFB + ARK Router v2.2.41 verification
+CONFIG_PACKAGE_sqm-scripts=y
+CONFIG_PACKAGE_tc-full=y
+CONFIG_PACKAGE_ip-full=y
+CONFIG_PACKAGE_ethtool=y
+CONFIG_PACKAGE_conntrack=y
+CONFIG_PACKAGE_iperf3=y
+CONFIG_PACKAGE_curl=y
+CONFIG_PACKAGE_ca-bundle=y
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_ucode-mod-socket=y
+CONFIG_PACKAGE_iptables-nft=y
+CONFIG_PACKAGE_ip6tables-nft=y
+CONFIG_PACKAGE_xtables-nft=y
+CONFIG_PACKAGE_https-dns-proxy=y
+CONFIG_PACKAGE_miniupnpd-nftables=y
+CONFIG_PACKAGE_irqbalance=y
+CONFIG_PACKAGE_nlbwmon=y
+CONFIG_PACKAGE_mwan3=y

@@ -1,0 +1,76 @@
+# 05 — Validação em VM (QEMU ARM64 HVF) e Evidências de QA
+
+Antes de gravar qualquer imagem em roteador físico, todos os patches genéricos de kernel (`6.12.112`), a pilha de rede (`cake_mq` + SFO pós-`ifb` + `fw4`), o **LuCI nativo do OpenWrt** e a interface + módulo **SQM do ARK Router `v2.2.41`** são validados ao vivo em máquina virtual ARM64 (`armsr/armv8`) acelerada por hardware (`-accel hvf`) no Apple Silicon.
+
+---
+
+## 1. Escopo da VM vs. Hardware Físico
+
+| Camada | Validada Ao Vivo na VM `armsr/armv8`? | Validada no Hardware Físico (`W6x`)? |
+| :--- | :---: | :---: |
+| Boot `Linux 6.12.112` + `procd`/`ubusd`/`rpcd`/`uhttpd` | **Sim** (QEMU HVF) | Sim (pós-sysupgrade) |
+| `/sys/kernel/ark_caps` (`999-999`) | **Sim** (inclusive isolamento `#ifdef CONFIG_NET_MEDIATEK_SOC`) | Sim |
+| `701-03` (`cake_mq` 4 filas em `ifb0`) | **Sim** (tráfego real `iperf3`) | Sim |
+| `999-714..717` (SFO pós-`ifb`, `sqm_compat`, `nf_ingress`, `direct_xmit`, `VLAN`, `NAT/diffserv4`) | **Sim** (TCP + UDP + NAT + VLAN + toggle ao vivo) | Sim |
+| `625-v7.4-pppoe` (`synchronize_net`) & `001-sysupgrade` | **Sim** (`modprobe` + ELF + arquivo em ROM) | Sim |
+| LuCI nativo do OpenWrt + ARK Router `v2.2.41` UI + SQM + `ark-doctor` + A/B `auto` <-> `off` | **Sim** (Chrome Playwright + RPCs reais) | Sim |
+| Driver MediaTek `mtk_eth_soc.c` (`990-11/12/13`, `999-9915`) e Wi-Fi `mt7915e` | Compilado com `-Werror` + ELF `nm` (QEMU não emula silício `MT7986A`) | **Validação primária no W6x** |
+
+---
+
+## 2. Como Reproduzir o Build e Boot da VM Localmente
+
+```sh
+# 1. Compilar kernel + rootfs ext4 armsr/armv8 com os 8 patches genéricos
+#    usando configs/armsr-vm-test.diffconfig dentro do container ark-kernel-builder:24.04
+
+# 2. Dar boot com aceleração Apple Silicon HVF (sempre sobre uma cópia temporária do ext4!)
+cp out/25.12.6-ark1-vm/openwrt-armsr-armv8-generic-ext4-rootfs.img /tmp/vm-rootfs.img
+/opt/homebrew/bin/qemu-system-aarch64 \
+  -M virt,highmem=on,gic-version=3 \
+  -accel hvf -cpu host -smp 4 -m 1024 -nographic \
+  -kernel out/25.12.6-ark1-vm/openwrt-armsr-armv8-generic-kernel.bin \
+  -append "root=/dev/vda rw rootwait console=ttyAMA0,115200" \
+  -drive file=/tmp/vm-rootfs.img,if=virtio,format=raw \
+  -device virtio-rng-pci \
+  -netdev user,id=net0,hostfwd=tcp:127.0.0.1:22231-:22,hostfwd=tcp:127.0.0.1:18082-:80 \
+  -device virtio-net-pci,netdev=net0
+```
+
+> **Dica de serial PL011:** a UART emulada PL011 do QEMU possui FIFO RX de 16 bytes. Para automação via console serial, envie escritas pausadas (blocos de 8 bytes) ou execute a suíte via SSH na porta `22231`.
+
+---
+
+## 3. Evidências Reais Coletadas na Rodada de Validação (`2026-12-16`)
+
+### A. Kernel & Datapath sob Tráfego Real (`iperf3` + `conntrack` + `tc -s qdisc`)
+Topologia roteada em namespaces dentro da VM: `ns_wan` <-> `veth_wan` (`tc ingress -> ifb0` `cake_mq` 4 filas + `nft flowtable`, `ct bytes > 65536`) <-> `veth_lan` <-> `ns_lan`.
+
+| Teste Executado | Resultado Medido | Veredito |
+| :--- | :--- | :---: |
+| **Boot & `dmesg`** | `Linux OpenWrt 6.12.112 #0 SMP aarch64`, `tainted=0`, **0** `BUG/Oops/Call Trace/panic/RCU stall/WARNING/Unknown symbol` | **PASS** |
+| **`/sys/kernel/ark_caps`** | `-r--r--r--` (`0444`), `cake_mq_701_03=1`, `sfo_post_ifb=1`, `sfo_bridger_999_714=1`, `pppoe_rcu=1`, `profile=ark-25.12`; `mtk_wan_tx_mq` ausente em `armsr` | **PASS** |
+| **`modprobe` + Default-OFF** | 7 módulos carregados (`nf_flow_table`, `nft_flow_offload`, `ifb`, `sch_cake`, `pppoe`, `veth`, `wireguard`), exit `0`; `sqm_compat=N`, `ifb.nf_ingress=N`, `ifb.direct_xmit=N` | **PASS** |
+| **Baseline `cake_mq` (SFO OFF)** | `iperf3 -t 3 -P 4`: `487/478 Mbps`; `ifb0` moldou `187,5 MB` (`123.921` pkts) em 3 filas ativas (`av_delay 2.71–2.74 ms`) | **PASS** |
+| **SFO Pós-`ifb` TCP (`999-714..716`)** | `iperf3 -t 4 -P 4`: `4/4 [OFFLOAD]` no `conntrack`; `485/478 Mbps`; `ifb0 cake_mq` moldou **`238 MiB`** (`av_delay 2.69–2.75 ms`, **0% bypass após 64 KB**) | **PASS** |
+| **Prova A/B de Fast-Path (`999-716`)** | Mesmos `178 MiB` em `ifb0`: com `ifb.nf_ingress=0`, `dl_slowpath = 123.979 pkts (185,9 MB)`; com `ifb.nf_ingress=1`, `dl_slowpath = 280 pkts (380,6 KB)` -> **`99,78%` de offload pós-`ifb0`** | **PASS** |
+| **NAT Masquerade + `diffserv4` (`999-715`)** | `366 MiB` DL+UL (`4/4 [OFFLOAD]`), `nf_flow_skb_set_ct()` ativo (`use=27..33`), zero leak após encerrar (`conntrack -C=6`) | **PASS** |
+| **UDP `100 Mbps`** | `[OFFLOAD]` ativo, `35,8 MiB`, `100 Mbps`, jitter **`0,001 ms`**, perda **`0/25.898 (0%)`**, `dl_slowpath = 60 pkts` (`99,77%` offload pós-IFB) | **PASS** |
+| **VLAN (`DEV_PATH_VLAN`, `999-714`)** | `veth_wan.100 -> ifb0`, `4/4 [OFFLOAD]`, `178 MiB` moldados sem bypass na interface inferior (`vlan_dl_slowpath = 273 pkts`) | **PASS** |
+| **Toggle OFF no meio do tráfego + `999-717`** | Alternou `sqm_compat=0`, `ifb.nf_ingress=0` e `direct_xmit=1 -> 0` durante transferências TCP `4/4 [OFFLOAD]`: **0 quedas, 0 erros no `dmesg`**, `fw4 check`/`reload` OK | **PASS** |
+
+### B. LuCI Nativo + ARK Router `v2.2.41` + Módulo SQM (Chrome Playwright + RPCs)
+
+| Verificação | Evidência | Veredito |
+| :--- | :--- | :---: |
+| **LuCI Nativo do OpenWrt** | `/cgi-bin/luci/`, `overview`, `network`, `firewall`, `sqm`: todos **HTTP 200**, **0** erros HTTP/JS/console/ucode/Lua | **PASS** |
+| **Interface ARK Router `v2.2.41`** | `/admin/equipe-dashboard`, `/admin/status/ark-telemetry`, modal `Configure SQM`, `overview.js`, `cascade.css`, `ark-theme.js`: todos **HTTP 200**, **0** erros | **PASS** |
+| **Auditoria RPC (`system-hardware-sqm-audit`)** | Retornou `"ark_kernel_custom":true`, `"ark_kernel_accel":"auto"`, `"ark_kernel_sfo_post_ifb":true`, `"ark_kernel_cake_mq_safe":true`, `"ark_kernel_profile":"ark-25.12"` | **PASS** |
+| **SQM + `ark-hardware-tune` + Toggle A/B** | `auto` (1000M/620M): promoveu `ifb4*` para 4 filas `cake_mq`, ligou `sqm_compat=Y` + `ifb.nf_ingress=Y` + `table inet ark_hybrid_ft` (`nft -c -f` & `fw4 reload` OK). `off`: reverteu para `N/N`, removeu `ark_hybrid_ft`, voltou `ifb4*` para 1 fila `cake`, SQM seguiu ativo. Volta para `auto`: restaurou tudo limpo. | **PASS** |
+| **`/usr/sbin/ark-doctor --json`** | `RC=0`, **`errors=0`**, `Kernel ARK (SFO pos-IFB) = OK` em `auto` e `Stock Compatibility Mode = OK` em `off`; `dmesg` e `logread` sem erros | **PASS** |
+
+### C. Auditoria do Artefato Final `w6x-complete` (`commit 611ac44`)
+- **Imagem:** `openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin` (`30.023.986 B` / **`28.63 MiB`**, `SHA256SUMS` `3/3 OK`).
+- **Kernel & `vermagic`:** `6.12.112` / `ea5240d9397812a78e04b13eedaab321` (`113` kmods + `28` target pkgs assinados por ECDSA).
+- **Trava `unsquashfs4` (`190` diretórios):** **0** diretórios de sistema `0700` (apenas `/etc/ssl/private` legítimo), **0** permissões restritas em `/www`, `/usr/share/{luci,rpcd,ucode}` ou `/sbin`, **0** `private-key.pem` vazada.
+- **Paridade de pacotes:** **`200/200` (100,0%)** do `/etc/apk/world` do W6x de produção (`307` pacotes no manifest).
