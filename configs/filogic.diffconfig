@@ -6,7 +6,7 @@ CONFIG_TARGET_mediatek=y
 CONFIG_TARGET_mediatek_filogic=y
 CONFIG_TARGET_MULTI_PROFILE=y
 # CONFIG_TARGET_ALL_PROFILES is not set
-CONFIG_TARGET_PER_DEVICE_ROOTFS=y
+# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
 
 # Minimal Stage-1 reference profiles (Stage-2 ImageBuilder builds all flagship & custom models in ~60s)
 CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_acer_predator-w6x-stock=y
