@@ -5,6 +5,7 @@
 CONFIG_TARGET_mediatek=y
 CONFIG_TARGET_mediatek_filogic=y
 CONFIG_TARGET_MULTI_PROFILE=y
+# CONFIG_TARGET_ALL_PROFILES is not set
 CONFIG_TARGET_PER_DEVICE_ROOTFS=y
 
 # Minimal Stage-1 reference profiles (Stage-2 ImageBuilder builds all flagship & custom models in ~60s)
@@ -26,6 +27,7 @@ CONFIG_AUTOREMOVE=y
 CONFIG_IB=y
 # CONFIG_IB_STANDALONE is not set
 # CONFIG_SDK is not set
+# CONFIG_MAKE_TOOLCHAIN is not set
 # CONFIG_BUILD_LOG is not set
 
 # Ensure core SQM/Netfilter/Offload/WireGuard/NAT64 kmods are always built into the kmod feed
