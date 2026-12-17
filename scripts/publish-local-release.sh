@@ -121,22 +121,77 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 			mv -f "${CAT_FILE}.tmp" "$CAT_FILE"
 		done
 
-		# Generate simple landing index.html
+		# Generate sleek dark-mode landing index.html for GitHub Pages
+		_first_bin=""
+		_first_sha=""
+		for _b in "$OUT_DIR/release"/*-sysupgrade.bin; do
+			[ -f "$_b" ] && { _first_bin="$(basename "$_b")"; _first_sha="$(awk -v f="$_first_bin" '$2 == f || $2 == ("*" f) {print $1; exit}' "$OUT_DIR/release/SHA256SUMS")"; break; }
+		done
 		cat > "$WT_DIR/index.html" <<EOF
 <!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>ARK Router Kernel Feed</title></head>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARK Router Kernel — Feed Nativo & Downloads</title>
+<style>
+:root{--bg:#0b0e14;--card:#121826;--bd:#1f2937;--txt:#e5e7eb;--mut:#9ca3af;--blue:#3b82f6;--ok:#10b981;--warn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:36px 20px 64px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1d4ed822;color:#60a5fa;border:1px solid #2563eb55;margin-right:6px}
+.badge.ok{background:#10b98122;color:#34d399;border-color:#10b98155}
+h1{font-size:30px;margin:12px 0 6px;letter-spacing:-.02em}h1 span{color:var(--blue)}
+h2{font-size:18px;margin:0 0 12px}
+p.sub{color:var(--mut);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px;margin-bottom:18px}
+pre{background:#090c12;border:1px solid var(--bd);border-radius:10px;padding:12px 14px;overflow-x:auto;color:#93c5fd;margin:10px 0}
+a{color:#60a5fa;text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-block;background:var(--blue);color:#fff;font-weight:600;padding:10px 16px;border-radius:10px;margin:6px 8px 0 0}
+.btn.sec{background:#1f2937;color:var(--txt);border:1px solid #374151}
+.btn:hover{opacity:.92;text-decoration:none}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd)}th{color:var(--mut);font-weight:600}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;color:#cbd5e1}
+.foot{color:var(--mut);font-size:13px;margin-top:26px;text-align:center}
+</style>
+</head>
 <body>
-<h1>ARK Router Kernel — Signed APK Kmod Feed</h1>
-<p>Repository: <a href="https://github.com/Despensativo/ark-router-kernel">Despensativo/ark-router-kernel</a></p>
-<p>Preflight compatibility check (read-only on OpenWrt):<br>
-<code>wget -qO- ${FEED_BASE}/check.sh | sh</code></p>
-<ul>
-<li><a href="./catalog.txt">catalog.txt</a></li>
-<li><a href="./check.sh">check.sh</a></li>
-<li><a href="./${REL_TAG}/kmods-list.txt">${REL_TAG}/kmods-list.txt</a></li>
-<li><a href="./${REL_TAG}/SHA256SUMS">${REL_TAG}/SHA256SUMS</a></li>
-</ul>
+<div class="wrap">
+  <div><span class="badge">OpenWrt ${OPENWRT_RELEASE} • Linux ${KVER_FULL}</span><span class="badge ok">ECDSA Signed APK Feed</span></div>
+  <h1>ARK <span>KERNEL</span></h1>
+  <p class="sub">Feed oficial de <code>kmods</code> assinados, pré-check anti-brick e downloads validados em hardware real para o ARK Router Kernel.</p>
+
+  <div class="card">
+    <h2>1. Pré-Check Anti-Brick (rode no SSH do roteador antes de baixar)</h2>
+    <p style="color:var(--mut);margin:0 0 8px">100% somente leitura — verifica <code>board_name</code> (<code>-stock</code> vs <code>-ubootmod</code>), TLS, espaço em <code>/tmp</code> e audita todos os <code>kmod-*</code> instalados.</p>
+    <pre>wget -qO- ${FEED_BASE}/check.sh | sh</pre>
+  </div>
+
+  <div class="card">
+    <h2>2. Download Validado em Hardware Real — v${REL_TAG}</h2>
+    <p style="color:var(--mut);margin:0 0 12px">Para <strong>Acer Predator Connect W6x (Stock Layout)</strong> com <code>luci-app-ark-router-full v2.2.42</code> embutido e feed GitHub Pages nativo:</p>
+    <a class="btn" href="https://github.com/Despensativo/ark-router-kernel/releases/download/v${REL_TAG}/${_first_bin}">⬇ Baixar Firmware (.bin — 29 MB)</a>
+    <a class="btn sec" href="https://github.com/Despensativo/ark-router-kernel/releases/tag/v${REL_TAG}">Ver Página da Release</a>
+    <a class="btn sec" href="./${REL_TAG}/SHA256SUMS">SHA256SUMS</a>
+    <p class="mono" style="margin-top:12px">SHA-256: ${_first_sha}</p>
+  </div>
+
+  <div class="card">
+    <h2>3. Índices &amp; Metadados do Feed</h2>
+    <table>
+      <tr><th>Recurso</th><th>Finalidade</th></tr>
+      <tr><td><a href="./catalog.txt">catalog.txt</a></td><td>Catálogo oficial de modelos validados, SHA-256 e links de rollback Stock</td></tr>
+      <tr><td><a href="./check.sh">check.sh</a></td><td>Script POSIX BusyBox ash de pré-check anti-brick</td></tr>
+      <tr><td><a href="./${REL_TAG}/kmods-list.txt">${REL_TAG}/kmods-list.txt</a></td><td>Lista completa dos ${KMOD_COUNT} <code>kmod-*</code> assinados nesta release</td></tr>
+      <tr><td><a href="./${REL_TAG}/SHA256SUMS">${REL_TAG}/SHA256SUMS</a></td><td>Checksums SHA-256 verificados dos artefatos</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">
+    <a href="https://github.com/Despensativo/ark-router-kernel">GitHub: ark-router-kernel</a> ·
+    <a href="https://github.com/Despensativo/ark-router-kernel/blob/main/AGENTS.md">AGENTS.md (AI Porting Spec)</a> ·
+    <a href="https://github.com/Despensativo/ark-router">ARK Router UI (LuCI)</a>
+  </div>
+</div>
 </body>
 </html>
 EOF
@@ -177,7 +232,15 @@ fi
 echo "[4/4] Publishing GitHub Release v${REL_TAG} ..."
 NOTES="## ARK Router Kernel \`v${REL_TAG}\` (OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\`)
 
-Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN).
+Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN). Includes \`luci-app-ark-router-full v2.2.42\` preinstalled.
+
+### Which File Should I Download? / Qual Arquivo Baixar?
+| File | Size | Who Needs It |
+| :--- | :---: | :--- |
+| **\`openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin\`** | ~29 MB | **Router Owners (Acer Predator Connect W6x — Stock Layout, already running OpenWrt)** — flash via \`sysupgrade -v\` (NEVER \`-F\`). |
+| \`SHA256SUMS\` | < 1 KB | Integrity checksum verification before flashing. |
+| \`openwrt-mediatek-filogic-acer_predator-w6x-stock.manifest\` | ~9 KB | Exact list of all 307 preinstalled packages. |
+| \`ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-aarch64.tar.zst\` | ~102 MB | **Developers / Builders only** — assemble custom package presets or other Filogic profiles in ~60 s without recompiling the kernel. |
 
 ### 1. Run Read-Only Preflight Check on Your Router BEFORE Flashing
 \`\`\`sh
@@ -187,10 +250,10 @@ Checks exact \`board_name\` (\`-stock\` vs \`-ubootmod\` anti-brick guard), Open
 
 ### 2. Included Patches (26 surgical patches — 16 generic + 10 Filogic)
 - **Generic (all OpenWrt 25.12 targets)**: \`cake_mq\` on \`ifb*\` (\`701-03..07\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`, \`703-01/02\`), PPPoE RCU (\`625\`), DSA NAPI (\`999-723\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`), \`apk\` conffiles preservation (\`001\`).
-- **Filogic-only**: \`-mtune=cortex-a53\`, \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`), \`dsa_gro\` (\`990-19\`), \`mtk_wed\` (\`995-01..04\`).
+- **Filogic-only**: \`-mtune=cortex-a53\`, \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, kept at \`0\` for best throughput/CPU), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-01..04\`).
 
-### 3. Missing a \`kmod-*\`?
-Because Linux enforces strict \`vermagic\` matching, any extra \`kmod-*\` not included in \`kmods-list.txt\` must be compiled from this repository with the exact same \`upstream.env\` and patch queue. See \`docs/08-portar-outros-dispositivos.md\`.
+### 3. Missing a \`kmod-*\` or Different Router?
+Linux enforces strict \`vermagic\` matching — any extra \`kmod-*\` not in \`kmods-list.txt\` must be compiled from this repo with the exact same \`upstream.env\` and patch queue. See [\`docs/08-portar-outros-dispositivos.md\`](https://github.com/Despensativo/ark-router-kernel/blob/main/docs/08-portar-outros-dispositivos.md) or [\`AGENTS.md\`](https://github.com/Despensativo/ark-router-kernel/blob/main/AGENTS.md).
 
 > **Anti-Brick Rule:** NEVER use \`sysupgrade -F\`. Always verify \`SHA256SUMS\`, keep a backup (\`sysupgrade -b\`) and the official OpenWrt \`${OPENWRT_RELEASE}\` stock sysupgrade image ready for rollback."
 

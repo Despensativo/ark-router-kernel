@@ -69,8 +69,23 @@ Topologia roteada em namespaces dentro da VM: `ns_wan` <-> `veth_wan` (`tc ingre
 | **SQM + `ark-hardware-tune` + Toggle A/B** | `auto` (1000M/620M): promoveu `ifb4*` para 4 filas `cake_mq`, ligou `sqm_compat=Y` + `ifb.nf_ingress=Y` + `table inet ark_hybrid_ft` (`nft -c -f` & `fw4 reload` OK). `off`: reverteu para `N/N`, removeu `ark_hybrid_ft`, voltou `ifb4*` para 1 fila `cake`, SQM seguiu ativo. Volta para `auto`: restaurou tudo limpo. | **PASS** |
 | **`/usr/sbin/ark-doctor --json`** | `RC=0`, **`errors=0`**, `Kernel ARK (SFO pos-IFB) = OK` em `auto` e `Stock Compatibility Mode = OK` em `off`; `dmesg` e `logread` sem erros | **PASS** |
 
-### C. Auditoria do Artefato Final `w6x-complete` (`commit 611ac44`)
-- **Imagem:** `openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin` (`30.023.986 B` / **`28.63 MiB`**, `SHA256SUMS` `3/3 OK`).
-- **Kernel & `vermagic`:** `6.12.112` / `ea5240d9397812a78e04b13eedaab321` (`113` kmods + `28` target pkgs assinados por ECDSA).
+### C. Auditoria do Artefato Final `25.12.6-ark2-w6x-complete` (`commit ee25c93` / Release `v25.12.6-ark2-w6x-complete`)
+- **Imagem:** `openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin` (`30.013.746 B` / **`28,62 MiB`**, `SHA-256: a0530af68f125173553a6bae5f620d3bbc7bd75573ad0488ad3eba617c175c71`, `SHA256SUMS` `3/3 OK`).
+- **Kernel & `vermagic`:** `6.12.112` (`25.12.6-ark2`, **26 patches**: 16 genéricos + 10 Filogic + `-mtune=cortex-a53`) / `ea5240d9397812a78e04b13eedaab321` (`113` kmods + `28` target pkgs assinados por ECDSA no GitHub Pages `https://despensativo.github.io/ark-router-kernel/`).
+- **UI embutida & feed nativo:** `luci-app-ark-router-full v2.2.42`, `distfeeds.list` apontando para o GitHub Pages + CDN oficial `25.12.6` (**`apk update` validado ao vivo com `9.860` pacotes e 0 avisos**).
 - **Trava `unsquashfs4` (`190` diretórios):** **0** diretórios de sistema `0700` (apenas `/etc/ssl/private` legítimo), **0** permissões restritas em `/www`, `/usr/share/{luci,rpcd,ucode}` ou `/sbin`, **0** `private-key.pem` vazada.
 - **Paridade de pacotes:** **`200/200` (100,0%)** do `/etc/apk/world` do W6x de produção (`307` pacotes no manifest).
+
+---
+
+## 4. Validação Ao Vivo em Hardware Físico (`Acer Predator Connect W6x` — `25.12.6-ark2`)
+
+Após aprovação na VM ARM64 (`ark_rev=2`, zero vazamento de `mtk_*`, `701-04..07`, `703-01/02` CLOSING + FIN/RST, `direct_xmit=1`, `tc qdisc change` sob carga, `tainted=0`), o build `25.12.6-ark2-w6x-complete` foi instalado via `sysupgrade -v` em produção no W6x (Fibra PPPoE `800/690 Mbps`):
+
+| Teste em Hardware Real (Acer W6x `192.168.73.1`) | Resultado Medido | Veredito |
+| :--- | :--- | :---: |
+| **Estabilidade & Soak (> 12h44m sob uso real)** | `dmesg` 100% limpo, `tainted=0`, `requeues=0`, **`key addition failed = 0`** (caiu de 4 em 2h no `ark1` graças ao `PR #23181`), `ark-doctor` **0 erros / 0 alertas** | **PASS** |
+| **Matriz A/B Filogic (`800/720 Mbps` PPPoE): `dsa_gro` × `rx_dim_max_us`** | Vencedor claro: **`dsa_gro=1` + `rx_dim_max_us=0`**: reduziu **`-81%` das softirqs `NET_RX` no Core 3** (`299k -> 57k`) e **`-51%` no total** (`516k -> 251k`), CPU `90%` seq / `153,7%` sim (contra `194,3%` com `rx_dim_max_us=40 µs`) | **PASS** |
+| **Waveform Bufferbloat no Wi-Fi 5 GHz (iPhone & Android + `v2.2.42`)** | **iPhone:** nota **A+**, **5/5 selos verdes** (*Low Latency Gaming* verde!), `663,9 / 560,7 Mbps`, **`+0 ms` DL** (`p95 30,3 ms`, queda de `-10,8 ms`), `+4 ms` UL. **Android:** nota **A+**, `676,3 / 510,3 Mbps`, **`+0 ms` DL** (`p95 29,2 ms`, queda de `-11,9 ms`, `jitter 1,7 ms`) | **PASS** |
+| **Benchmark A/B de Filas no `ark2` (`800/690 Mbps` PPPoE)** | **`CAKE (cake_mq)`**: menor CPU (`168,3%`) e menor ping sequencial (`4,85 / 7,10 ms`). **`ARK HFSC + fq_codel`**: também acelera totalmente no `ark2` (SFO pós-`ifb` + `direct_xmit=1` + `dsa_gro=1`) e venceu no teste simultâneo (`698,5 / 568,2 Mbps`, `RPM 1688`, `max core 64%`) | **PASS** |
+| **Feed Assinado Nativo (`apk update` via GitHub Pages)** | `despensativo.github.io/ark-router-kernel` + `downloads.openwrt.org`: **0 erros, 0 avisos**, ECDSA `ark-kernel.pem` validada (`9.860` pacotes, `100%` dos `107` kmods locais presentes) | **PASS** |

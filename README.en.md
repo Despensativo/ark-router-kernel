@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/ark-kernel-banner.jpg" alt="ARK Router Kernel — Surgical OpenWrt 25.12 / Linux 6.12 Builder" width="100%">
+</p>
+
 <div align="center">
 
 # ARK Router Kernel
@@ -9,10 +13,29 @@
 [![OpenWrt 25.12.6](https://img.shields.io/badge/OpenWrt-v25.12.6-00B5E2?style=flat-square)](upstream.env)
 [![Linux 6.12.112](https://img.shields.io/badge/Linux-6.12.112--ark2-222222?style=flat-square)](docs/02-patches-cirurgicos.md)
 [![Patches 26](https://img.shields.io/badge/Patches-16_Universal_%2B_10_Filogic-16A34A?style=flat-square)](docs/02-patches-cirurgicos.md)
+[![License GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-16A34A?style=flat-square)](LICENSE)
 [![AI Ready](https://img.shields.io/badge/AI_Porting_Spec-AGENTS.md-7C3AED?style=flat-square)](AGENTS.md)
 [![Signed Feed](https://img.shields.io/badge/APK_Kmods-GitHub_Pages_ECDSA-2563EB?style=flat-square)](https://despensativo.github.io/ark-router-kernel/)
 
 </div>
+
+---
+
+## Direct Download & Instant Preflight Check (Hardware Validated)
+
+> **Step 0 — Run this read-only anti-brick check over SSH on your router BEFORE downloading:**
+> ```sh
+> wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh
+> ```
+
+| File | Size | Who Should Download | Direct Link |
+| :--- | :---: | :--- | :--- |
+| **Firmware `.bin` — Acer Predator Connect W6x (`stock` layout)** | `29 MB` | **End users** (W6x already running OpenWrt; bundles `luci-app-ark-router-full v2.2.42` + native GitHub Pages kmod feed) | **[Download `sysupgrade.bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** |
+| **Checksums `SHA256SUMS`** | `< 1 KB` | Mandatory integrity check before `sysupgrade -v` | [Download `SHA256SUMS`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/SHA256SUMS) |
+| **ImageBuilder `.tar.zst`** | `102 MB` | **Developers only** (assemble other Filogic profiles/presets in ~60 s) | [Release Page](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-w6x-complete) |
+| **Native `kmods` Feed Portal** | Online | `catalog.txt`, `kmods-list.txt`, `check.sh`, and ECDSA-signed `apk` index | [despensativo.github.io/ark-router-kernel](https://despensativo.github.io/ark-router-kernel/) |
+
+> **Different router or W6x `-ubootmod`?** Do NOT flash the `.bin` above (`-stock` and `-ubootmod` are incompatible). See [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md) or hand [`AGENTS.md`](AGENTS.md) to your AI assistant.
 
 ---
 
@@ -28,6 +51,10 @@ On **500 Mbps – 2 Gbps+** connections — especially **PPPoE (+ VLAN) fiber**,
 ---
 
 ## The ARK Solution (`25.12.6-ark2`): Multi-Core Fair Queuing + Post-SQM Offload
+
+<p align="center">
+  <img src="docs/assets/ark-kernel-datapath.jpg" alt="PPPoE + SQM Datapath Comparison: OpenWrt Stock vs ARK Kernel ark2" width="100%">
+</p>
 
 Instead of maintaining a monolithic OpenWrt fork, **ARK Router Kernel** applies **26 surgical patches** (**16 architecture-independent generic patches** for any OpenWrt `25.12.6` target + **10 MediaTek Filogic-only patches**) on top of pinned official OpenWrt (`v25.12.6`, `SHA 64900e75`), keeping **100% of official userspace** (`LuCI`, `firewall4`, `sqm-scripts`, `dnsmasq`, `hostapd`) completely untouched:
 

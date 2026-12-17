@@ -84,6 +84,10 @@ Qualquer aplicação **interativa em tempo real** envia pacotes pequenos e frequ
 
 ## 5. Como a Arquitetura ARK Quebra o Gargalo (Mantendo a Fila Disciplinada)
 
+<p align="center">
+  <img src="assets/ark-kernel-datapath.jpg" alt="PPPoE + SQM Datapath: OpenWrt Stock vs ARK Kernel ark2" width="100%">
+</p>
+
 Em vez de escolher entre **"velocidade alta com lag (Hardware Offload)"** ou **"latência boa mas travado em 550 Mbps (SQM Stock)"**, o ecossistema **ARK Router Kernel (`25.12.6-ark2`) + `luci-app-ark-router` (`v2.2.42+`)** ataca todos os gargalos em conjunto:
 
 1. **Quebra da trava única do shaper (`701-03..07` — `cake_mq` multi-núcleo em `ifb4*`):** divide o shaping CAKE em múltiplas filas independentes (4 em quad-core, 2 em dual-core) distribuídas entre os núcleos da CPU.
