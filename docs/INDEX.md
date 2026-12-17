@@ -1,6 +1,6 @@
 # Índice Mestre — Documentação ARK Router Kernel
 
-Toda a documentação técnica do **ARK Router Kernel (`25.12.6-ark2`)** está dividida em 8 documentos temáticos, curtos e independentes, organizados na ordem natural de leitura (da arquitetura até o flash anti-brick e portabilidade para outros dispositivos).
+Toda a documentação técnica do **ARK Router Kernel (`25.12.6-ark2`)** está dividida em 9 documentos temáticos + especificação legível por IA ([`AGENTS.md`](../AGENTS.md)), curtos e independentes, organizados na ordem natural de leitura (da arquitetura até o flash anti-brick, portabilidade e o estudo profundo sobre PPPoE/filas/bufferbloat).
 
 ---
 
@@ -16,6 +16,8 @@ Toda a documentação técnica do **ARK Router Kernel (`25.12.6-ark2`)** está d
 | **[06 — Flash, Backup e Rollback](06-flash-backup-e-rollback.md)** | Runbook anti-brick completo: pré-check nativo `check.sh`, backup pré-flash (MTD/EEPROM/UBI/configs), `sysupgrade -v` (`Keep Settings`), checklist pós-boot, teste A/B sem reflashear e rollback ao Stock (< 2 min). | Instalar no roteador físico com segurança ou reverter para o OpenWrt Stock. |
 | **[07 — Registro de Decisões (ADR)](07-registro-de-decisoes.md)** | Problemas reais pegos antes do hardware físico (`umask 077`, `apk-tools 3.0`, `GetABISuffix`, `zstd --long=26`, `llvm-bpf`, `rx_dim_max_us=0`), commits e backlog futuro. | Consultar o histórico técnico, evitar regressões e planejar próximas versões. |
 | **[08 — Portar para Outros Dispositivos & `kmods`](08-portar-outros-dispositivos.md)** | Lógica passo a passo para aplicar os 16 patches universais (`generic-only`) em qualquer target OpenWrt `25.12.6` (`x86_64`, NanoPi, RPi, Qualcomm, W6x `-ubootmod`), como funciona o `vermagic` e quando recompilar `kmods` ausentes. | Rodar o ARK Kernel em outro roteador/arquitetura ou adicionar um `kmod-*` que não exista no feed publicado. |
+| **[09 — Estudo Profundo: PPPoE, Filas & Bufferbloat](09-estudo-pppoe-filas-e-bufferbloat.md)** | Por que provedores ainda usam PPPoE (economia BNG/RADIUS/CoA), física do colapso RSS `0x8864` e `qdisc_lock`, comparação com IPoE/DOCSIS/VPN/Wi-Fi, setores impactados e matriz de escolha da melhor fila. | Entender a causa-raiz do gargalo de internet/jogos/streaming e escolher entre Stock, `CAKE (cake_mq)` ou `HFSC + fq_codel`. |
+| **[`AGENTS.md`](../AGENTS.md)** | Especificação estruturada para agentes de IA (invariantes, árvore de decisão `generic-only` vs `target-filogic`, tabela `arch_pkg`, gates `unsquashfs4` e regras anti-brick). | Permitir que qualquer assistente de IA replique ou porte o kernel com segurança para outro modelo. |
 
 ---
 
