@@ -10,7 +10,7 @@ Em vez de manter um fork de 60.000+ commits do OpenWrt (que apodrece a cada *poi
 
 ```mermaid
 flowchart LR
-    A["OpenWrt Oficial Pinado<br/>(v25.12.6 / SHA 64900e75)"] --> B["12 Patches Cirúrgicos<br/>(patches/manifest.yaml)"]
+    A["OpenWrt Oficial Pinado<br/>(v25.12.6 / SHA 64900e75)"] --> B["26 Patches Cirúrgicos (ark2)<br/>(16 genéricos + 10 Filogic)"]
     B --> C["Build Offline Local<br/>(Docker ARM64/x86_64 + ccache)"]
     C --> D["Kernel 6.12.112 + kmods Assinados<br/>(ECDSA prime256v1)"]
     C --> E["ImageBuilder Autocontido<br/>(kmods embutidos + ark-files/)"]
@@ -29,7 +29,7 @@ flowchart LR
 
 O painel e os módulos do `luci-app-ark-router` (`v2.2.41+`) funcionam integralmente em **ambos** os kernels, sem bifurcar código do SQM ou do firewall:
 
-| Camada / Componente | OpenWrt Stock `25.12.6` | ARK Router Kernel `25.12.6-ark1` |
+| Camada / Componente | OpenWrt Stock `25.12.6` | ARK Router Kernel `25.12.6-ark2` |
 | :--- | :--- | :--- |
 | **Detecção de capacidades** | Ausência de `/sys/kernel/ark_caps` -> perfil `stock` | Leitura de `/sys/kernel/ark_caps` (fallback `/usr/lib/ark-kernel/caps` travado ao `uname -r`) -> perfil `ark-25.12` |
 | **SQM Download (`ifb4*`)** | `cake` single-queue (Opção A padrão) | `cake_mq` multi-núcleo (`701-03`, 4 filas em quad-core; 2 filas em dual-core `MT7981B` a partir de 250M/350M) |
@@ -71,7 +71,7 @@ O OpenWrt `25.12` usa `apk-tools 3.0.x` com verificação estrita de assinatura 
 
 Solução implementada em [`scripts/gen-distfeeds.sh`](../scripts/gen-distfeeds.sh):
 
-- **Feeds assinados pela chave ARK (`/etc/apk/keys/ark-kernel.pem`, na ROM):**
+- **Feeds assinados pela chave ARK (`/etc/apk/keys/ark-kernel.pem`, na ROM — hospedados no GitHub Pages `https://despensativo.github.io/ark-router-kernel`):**
   - `.../targets/mediatek/filogic/kmods/<kver>-1-<vermagic>/packages.adb`
   - `.../targets/mediatek/filogic/packages/packages.adb`
 - **Feeds userspace oficiais OpenWrt `25.12.6` (intocados):**

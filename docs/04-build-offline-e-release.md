@@ -82,7 +82,7 @@ Com o tarball `ark-imagebuilder-*.tar.zst` em mãos (sem recompilar kernel):
 
 ```sh
 sh scripts/build-model-local.sh \
-  out/25.12.6-ark1/release/ark-imagebuilder-25.12.6-ark1-mediatek-filogic.Linux-aarch64.tar.zst \
+  out/25.12.6-ark2-w6x-complete/release/ark-imagebuilder-25.12.6-ark2-w6x-complete-mediatek-filogic.Linux-aarch64.tar.zst \
   glinet_gl-mt6000 \
   router-full
 ```
@@ -91,21 +91,26 @@ sh scripts/build-model-local.sh \
 
 ---
 
-## 5. Publicação Offline (Zero Minutos de GitHub Actions)
+## 5. Publicação Offline (GitHub Pages Nativo + Releases, Zero Minutos de Actions)
 
 Somente após validar o firmware em VM e hardware piloto:
 
 ```sh
-# 1. Dry-run para conferir arquivos, SHA256SUMS e comandos
-sh scripts/publish-local-release.sh 25.12.6-ark1 --dry-run
+# 1. Dry-run para conferir arquivos, SHA256SUMS, kmods-list.txt e comandos
+sh scripts/publish-local-release.sh 25.12.6-ark2-w6x-complete --sync-gh-pages --dry-run
 
-# 2. Publicar apenas no GitHub Releases
-sh scripts/publish-local-release.sh 25.12.6-ark1
+# 2. Publicar feed assinado nativo no GitHub Pages (gh-pages) + GitHub Release (RECOMENDADO — custo zero)
+sh scripts/publish-local-release.sh 25.12.6-ark2-w6x-complete --sync-gh-pages
 
-# 3. Publicar no GitHub Releases + sincronizar feed assinado (~43 MB) no Cloudflare R2
+# 3. Opcional: espelhar também em Cloudflare R2 próprio
 R2_ENDPOINT="https://<account>.r2.cloudflarestorage.com" R2_BUCKET="ark-kernel-pkgs" \
-  sh scripts/publish-local-release.sh 25.12.6-ark1 --sync-r2
+  sh scripts/publish-local-release.sh 25.12.6-ark2-w6x-complete --sync-gh-pages --sync-r2
 ```
+
+O `--sync-gh-pages` atualiza o branch `gh-pages` localmente via `git worktree` (zero minutos de GitHub Actions) publicando:
+- O feed assinado `targets/<target>/<subtarget>/{kmods,packages}/packages.adb` + `.apk`;
+- `kmods-list.txt` (usado pelo `check.sh` para auditar os `kmod-*` instalados no roteador do usuário);
+- `check.sh` (`scripts/ark-kernel-check.sh`) e `catalog.txt` (usados pelo pré-check anti-brick).
 
 ### Política dos Workflows em `.github/workflows/`
 Os 3 workflows (`build-core.yml`, `build-model.yml`, `check-upstream.yml`) são mantidos **estritamente em modo `workflow_dispatch` manual** — zero `schedule`, zero `push`, zero `pull_request` — servindo apenas como opção auxiliar caso algum colaborador queira compilar sob demanda em runner próprio ou fork.

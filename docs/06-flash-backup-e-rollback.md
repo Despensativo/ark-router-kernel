@@ -1,15 +1,31 @@
 # 06 — Runbook de Backup, Flash Seguro, Teste A/B e Rollback
 
-Este runbook padroniza a migração segura de **OpenWrt `25.12.6` Stock -> ARK Router Kernel `25.12.6-ark1`** (e o retorno imediato ao Stock em menos de 2 minutos), sem perda de configurações e sem risco de corromper bootloader ou EEPROM Wi-Fi.
+Este runbook padroniza a migração segura de **OpenWrt `25.12.6` Stock -> ARK Router Kernel `25.12.6-ark2`** (e o retorno imediato ao Stock em menos de 2 minutos), sem perda de configurações e sem risco de corromper bootloader ou EEPROM Wi-Fi.
+
+---
+
+## 0. Passo Obrigatório Antes de Baixar: Pré-Check Anti-Brick no Roteador
+
+Rode este comando somente leitura no SSH do seu roteador OpenWrt:
+
+```sh
+wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh
+```
+
+Ele confirma automaticamente:
+- Se o `board_name` bate com alguma imagem validada (e **bloqueia** automaticamente mistura `-stock` vs. `-ubootmod`);
+- Se o OpenWrt, o TLS e o espaço livre em `/tmp` estão prontos;
+- Se **todos os seus `kmod-*` instalados** existem no feed assinado do GitHub Pages (ou lista exatamente quais exigiriam recompilação — veja [`08-portar-outros-dispositivos.md`](08-portar-outros-dispositivos.md)).
 
 ---
 
 ## 1. Regras de Ouro Antes de Qualquer Flash
 
-1. **Nunca** misture layouts de partição (`-stock` só atualiza para `-stock`; `-ubootmod` só atualiza para `-ubootmod`).
-2. **Nunca** grave ou sobrescreva partições de bootloader (`BL2`, `FIP`, `u-boot-env`) ou calibração Wi-Fi (`factory`/`Factory`) sem acesso UART serial validado.
-3. **Nunca** flasheie `ARK Router Kernel` em **Dumb/Satellite AP** (ex.: `Cudy WR3000 v1` 16 MB em modo AP) — APs devem permanecer no OpenWrt Stock + `luci-app-ark-router-ap`.
-4. **Confirme paridade de pacotes:** antes do `sysupgrade`, compare `/etc/apk/world` do roteador com o `.manifest` da imagem gerada para garantir que serviços críticos (`adguardhome`, `usteer`, `wpad-mbedtls`, `ksmbd`, `wireguard`, `jool`, etc.) estejam embutidos na SquashFS.
+1. **Requer OpenWrt já instalado** (imagens `sysupgrade.bin`, nunca instalar direto pela interface OEM de fábrica da fabricante).
+2. **Nunca** misture layouts de partição (`-stock` só atualiza para `-stock`; `-ubootmod` só atualiza para `-ubootmod`) e **NUNCA** force com `sysupgrade -F`.
+3. **Nunca** grave ou sobrescreva partições de bootloader (`BL2`, `FIP`, `u-boot-env`) ou calibração Wi-Fi (`factory`/`Factory`) sem acesso UART serial validado.
+4. **Nunca** flasheie `ARK Router Kernel` em **Dumb/Satellite AP** (ex.: `Cudy WR3000 v1` 16 MB em modo AP) — APs devem permanecer no OpenWrt Stock + `luci-app-ark-router-ap`.
+5. **Confirme paridade de pacotes e `kmods`:** confira a saída do `check.sh` e compare `/etc/apk/world` do roteador com o `.manifest` da imagem antes do `sysupgrade`.
 
 ---
 
@@ -50,16 +66,17 @@ chmod -R go-rwx "$BK_DIR"
 
 ## 3. Executando o `sysupgrade` Seguro (`Keep Settings`)
 
-1. **Valide o checksum local antes de enviar:**
+1. **Valide o checksum e a compatibilidade com o `check.sh` antes de gravar:**
    ```sh
-   (cd out/25.12.6-ark1-w6x-complete/release && shasum -a 256 -c SHA256SUMS)
+   wget -qO /tmp/ark-check.sh https://despensativo.github.io/ark-router-kernel/check.sh
+   sh /tmp/ark-check.sh /tmp/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin
    ```
-2. **Envie via LuCI** (*Sistema -> Backup / Flash Firmware -> Flash new firmware image*, mantendo **"Keep settings"** marcado) **ou via SSH:**
+2. **Envie via LuCI** (*Sistema -> Backup / Flash Firmware -> Flash new firmware image*, mantendo **"Keep settings"** marcado) **ou via SSH (SEM `-F` e SEM `nohup`):**
    ```sh
-   scp out/25.12.6-ark1-w6x-complete/release/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin root@<ROUTER_IP>:/tmp/ark-sysupgrade.bin
-   ssh root@<ROUTER_IP> 'sysupgrade -T /tmp/ark-sysupgrade.bin && sysupgrade /tmp/ark-sysupgrade.bin'
+   sysupgrade -T /tmp/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin && \
+   sysupgrade -v /tmp/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin
    ```
-   *(O comando `sysupgrade -T` valida a assinatura/integridade e o `BOARD` antes de gravar.)*
+   *(O comando `sysupgrade -T` valida integridade e `board_name` antes de gravar.)*
 3. **Aguarde 60–90 s** para o reboot completo e reconexão PPPoE/Wi-Fi.
 
 ---
