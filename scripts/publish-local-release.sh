@@ -193,7 +193,7 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;p
 
   <div class="card">
     <h2>2. Downloads Validados em Hardware Real</h2>
-    <p style="color:var(--mut);margin:0">Todos incluem <code>luci-app-ark-router v2.2.42</code> embutido e feed GitHub Pages nativo:</p>${_cards_html}
+    <p style="color:var(--mut);margin:0">Builds oficiais validados em hardware real com feed assinado GitHub Pages nativo:</p>${_cards_html}
   </div>
 
   <div class="card">
@@ -257,7 +257,12 @@ _rel_bin_mb="$(awk -v s="$(wc -c < "$OUT_DIR/release/$_rel_bin" | tr -d ' ')" 'B
 
 NOTES="## ARK Router Kernel \`v${REL_TAG}\` (OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\`)
 
-Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN). Includes \`luci-app-ark-router v2.2.42\` preinstalled.
+Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN).
+
+### Highlights (\`ark3\` — BTF + Full Cone NAT 1 eBPF)
+- **Kernel BTF (\`/sys/kernel/btf/vmlinux\`) + \`/usr/bin/einat\` v0.2.0 bundled in ROM** (for routers with \`>= 32 MB\` flash): unlocks real **RFC 4787 Full Cone NAT (NAT 1 / Open)** via eBPF TCX managed by \`luci-app-ark-router >= v2.2.47\` while preserving **post-IFB SFO + SQM \`cake\`/\`cake_mq\`** with zero throughput loss.
+- **Live Hardware Benchmark (\`Acer Predator Connect W6x\` on PPPoE 700 Mbps)**: \`5/5\` RFC 5780 STUN \`Full Cone (NAT 1 / Open)\`, \`704.0 / 631.8 Mbps\` Wi-Fi 5 GHz (\`Waveform A+\`, \`+1/+1 ms\`, ch 44 \`HE160\`), \`682.3 / 621.4 Mbps\` wired (\`networkQuality High 31 ms\`).
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` now reports \`ark_rev=3\` and \`btf=1\` for fail-closed UI/CLI detection. *(16 MB SPI-NOR boards such as Cudy WR3000 v1 remain on \`BTF=n\`.)*
 
 ### Which File Should I Download? / Qual Arquivo Baixar?
 | File | Size | Who Needs It |

@@ -24,6 +24,13 @@ CONFIG_KERNEL_CFLAGS="-mtune=cortex-a53"
 CONFIG_BPF_TOOLCHAIN_HOST=y
 CONFIG_AUTOREMOVE=y
 
+# eBPF CO-RE / BTF support for Full Cone NAT (einat-ebpf over tcx coexisting with SFO post-IFB + CAKE)
+CONFIG_KERNEL_DEBUG_KERNEL=y
+CONFIG_KERNEL_DEBUG_INFO=y
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+CONFIG_KERNEL_DEBUG_INFO_BTF=y
+CONFIG_KERNEL_MODULE_ALLOW_BTF_MISMATCH=y
+
 # Generate lightweight online ImageBuilder (~564 MB .tar.zst, pulls userspace from official OpenWrt CDN)
 CONFIG_IB=y
 # CONFIG_IB_STANDALONE is not set

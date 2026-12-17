@@ -5,6 +5,7 @@ ca-bundle
 curl
 sqm-scripts
 kmod-sched-cake
+kmod-sched-bpf
 kmod-ifb
 kmod-sched-ctinfo
 kmod-nft-offload

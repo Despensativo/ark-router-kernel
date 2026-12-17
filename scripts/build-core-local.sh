@@ -392,9 +392,33 @@ build_one() {
 	if [ "$INCLUDE_ARK_UI" = "1" ]; then
 		_pkgs="${_pkgs} $(ark_pkg_name "$_flv")"
 	fi
+	_files_dir="$IB_SUBDIR/ark-files"
+	# Pre-bundle SHA-256 verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB main router presets (never on 16 MB SPI-NOR)
+	case "$_preset" in
+		wr3000-*|*-16mb*) ;;
+		*)
+			_einat_ver="v0.2.0"
+			_einat_sha="72a748569ba37601a379ce795e0faf73c8c871bfc7f17231ea06c6da911db4c3"
+			_einat_cache="$WORK_ROOT/einat-${_einat_ver}-aarch64"
+			if [ ! -f "$_einat_cache" ] || ! printf '%s  %s\n' "$_einat_sha" "$_einat_cache" | sha256sum -c - >/dev/null 2>&1; then
+				echo "[INFO] Fetching verified einat-ebpf ${_einat_ver} (aarch64 static)..."
+				curl -fsSL "https://github.com/EHfive/einat-ebpf/releases/download/${_einat_ver}/einat-static-aarch64-unknown-linux-musl" -o "${_einat_cache}.tmp"
+				printf '%s  %s\n' "$_einat_sha" "${_einat_cache}.tmp" | sha256sum -c -
+				mv -f "${_einat_cache}.tmp" "$_einat_cache"
+				chmod 0755 "$_einat_cache"
+			fi
+			_files_dir="$IB_SUBDIR/ark-files-full"
+			rm -rf "$_files_dir"
+			cp -a "$IB_SUBDIR/ark-files" "$_files_dir"
+			mkdir -p "$_files_dir/usr/bin"
+			cp -f "$_einat_cache" "$_files_dir/usr/bin/einat"
+			chmod 0755 "$_files_dir/usr/bin/einat"
+			echo "[OK] Bundled verified /usr/bin/einat (${_einat_ver}) for ${_prof} (${_preset})"
+			;;
+	esac
 	echo "[BUILD] profile=${_prof} preset=${_preset} ark=${_flv}"
 	# shellcheck disable=SC2086
-	make -C "$IB_SUBDIR" image PROFILE="$_prof" PACKAGES="$_pkgs" FILES="$IB_SUBDIR/ark-files"
+	make -C "$IB_SUBDIR" image PROFILE="$_prof" PACKAGES="$_pkgs" FILES="$_files_dir"
 	cp -f "$IB_SUBDIR"/bin/targets/*/*/*"${_prof}"* "$OUT_ROOT/release/"
 }
 
