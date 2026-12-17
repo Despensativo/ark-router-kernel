@@ -23,19 +23,50 @@
 
 ## Download Direto & Pré-Check Rápido (Validado em Hardware Real)
 
-> **Passo 0 — Rode este pré-check anti-brick no SSH do roteador antes de baixar (100% somente leitura):**
+> **Passo 0 — Rode este pré-check anti-brick no SSH do roteador antes de baixar (100% somente leitura)** — ou use direto a **Central do Kernel ARK** no painel [`luci-app-ark-router v2.2.44+`](https://github.com/Despensativo/ark-router) (com trava anti-brick + dupla confirmação de 3s):
 > ```sh
 > wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh
 > ```
 
 | Arquivo | Tamanho | Quem deve baixar | Link Direto |
 | :--- | :---: | :--- | :--- |
-| **Firmware `.bin` — Acer Predator Connect W6x (`stock` layout)** | `29 MB` | **Usuários finais** (W6x já rodando OpenWrt, inclui `luci-app-ark-router-full v2.2.42` + feed GitHub Pages nativo) | **[Baixar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/SHA256SUMS) |
-| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, dual AP/Principal)** | `12,8 MB` | **Usuários finais** (WR3000 v1 já rodando OpenWrt, inclui `luci-app-ark-router v2.2.42` + SQM/DoH/usteer/WED + `2,1 MB` livres no `/overlay`) | **[Baixar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/SHA256SUMS) |
+| **Firmware `.bin` — Acer Predator Connect W6x (`stock` layout)** | `29 MB` | **Usuários finais** (W6x já rodando OpenWrt, inclui `luci-app-ark-router-full` + feed GitHub Pages nativo) | **[Baixar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/SHA256SUMS) |
+| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, dual AP/Principal)** | `12,8 MB` | **Usuários finais** (WR3000 v1 já rodando OpenWrt, inclui `luci-app-ark-router` + SQM/DoH/usteer/WED + `2,1 MB` livres no `/overlay`) | **[Baixar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/SHA256SUMS) |
 | **ImageBuilder `.tar.zst`** | `~100 MB` | **Somente desenvolvedores** (montar outros perfis/presets em ~60 s) | [Releases](https://github.com/Despensativo/ark-router-kernel/releases) |
 | **Portal & Feed Nativo de `kmods`** | Online | `catalog.txt`, `kmods-list.txt`, `check.sh` e índice ECDSA para `apk update` | [despensativo.github.io/ark-router-kernel](https://despensativo.github.io/ark-router-kernel/) |
 
 > **Outro modelo ou W6x `-ubootmod`?** Não baixe o `.bin` acima (layouts `-stock` e `-ubootmod` são incompatíveis). Veja [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md) ou entregue [`AGENTS.md`](AGENTS.md) à sua IA.
+
+---
+
+## Roteadores Testados & Homologados em Hardware Real
+
+Publicamos em Releases **apenas firmwares validados fisicamente em bancada e produção** (`VALIDATED_HW` no `catalog.txt`), com `dmesg` limpo (`tainted=0`), `ark-doctor` `0/0` e feed `apk` ECDSA verificado ao vivo:
+
+| Roteador (`board_name`) | SoC & CPU | RAM & Flash / Layout | Ethernet & Wi-Fi | Acelerações Validadas (`ark2`) | Papel Homologado & Release |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Acer Predator Connect W6x**<br>`acer,predator-w6x-stock` | **MediaTek Filogic 830**<br>`MT7986AV` · 4× Cortex-A53 `2.0 GHz` (64-bit) | **1 GB RAM**<br>256 MB SPI-NAND (`Stock Layout`, dual UBI `100 MiB`, `48,6 MB` livres `/overlay`) | **1× 2.5G WAN** + 4× 1G LAN DSA<br>Wi-Fi 6 **AX6000** (`mt7915e`, 4×4 `2.4/5 GHz`, `160 MHz`) | `cake_mq` 4 filas (`ifb4pppoe-wan`), SFO pós-`ifb` (`99,78%` offload, `0%` bypass), `direct_xmit=1`, `dsa_gro=1`, `rx_dim_max_us=0`, `PR #23181` | **Gateway Principal PPPoE (800M–2G+)**<br>[`v25.12.6-ark2-w6x-complete`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-w6x-complete) (`113` kmods) |
+| **Cudy WR3000 v1**<br>`cudy,wr3000-v1` | **MediaTek Filogic 820**<br>`MT7981BA` · 2× Cortex-A53 `1.3 GHz` (64-bit) | **256 MB RAM**<br>16 MB SPI-NOR (`12,75 MB` ROM, **`2,1 MB` livres `/overlay`** / `11%` usado) | **1× 1G WAN** + 3× 1G LAN DSA<br>Wi-Fi 6 **AX3000** (`MT7976CN` / `mt7915e`, `160 MHz`) | **WED v2** + `bridger`, `dsa_gro=1`, `usteer` (`802.11k/v/r`, ping Wi-Fi `3,43 ms`), `cake_mq` 2 filas + SFO pós-`ifb` prontos para WAN | **AP Satélite & Dual-Role Gateway**<br>[`v25.12.6-ark2-wr3000`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-wr3000) (`90` kmods) |
+| **QEMU ARM64 (QA Contínuo)**<br>`armsr/armv8` | 4× vCPU ARM64 HVF | 1 GB RAM · `ext4` | `virtio-net-pci` (VLAN + NAT + UDP/TCP) | `cake_mq` 4 filas, SFO pós-`ifb` (`99,78%`), jitter UDP `0,001 ms`, toggle A/B ao vivo sem quedas | **QA Pré-Flash (`16` patches universais)**<br>[`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
+
+> **Outros modelos Filogic** (`W6x -ubootmod`, GL-MT6000 Flint 2, ASUS TUF-AX6000, Redmi AX6000, BPi-R3/R4, OpenWrt One, GL-MT3000) e **qualquer outro target OpenWrt `25.12.6`** (`x86_64`, NanoPi, RPi, Qualcomm) são compiláveis via [`docs/04-build-offline-e-release.md`](docs/04-build-offline-e-release.md) e [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md).
+
+---
+
+## Benchmarks Reais: Antes (OpenWrt Stock) vs. Depois (`ARK Kernel 25.12.6-ark2`)
+
+Medições reais feitas no **mesmo link de Fibra PPPoE (`800/690 Mbps`)** no **`Acer Predator Connect W6x`** com [`luci-app-ark-router v2.2.42+`](https://github.com/Despensativo/ark-router), comparando o antes no OpenWrt Stock `25.12.6` contra o depois no `25.12.6-ark2` (todos com links públicos verificáveis):
+
+| Cenário / Cliente | **ANTES — OpenWrt Stock `25.12.6`** | **DEPOIS — ARK Kernel `25.12.6-ark2`** | Ganho Real | Provas Públicas |
+| :--- | :--- | :--- | :--- | :--- |
+| **PC no Cabo — Waveform** | **Nota `A+`** · DL **`+5 ms`** (`p95 21,8 ms`, **pico `269,4 ms`**, `jitter 7,9 ms`) · UL `+0 ms` (`771,8 / 593,0 Mbps`) | **Nota `A+`** · **DL `+0 ms`** (`p95 20,7 ms`, **pico `24,2 ms`**, **`jitter 1,1 ms`**) · **UL `+0 ms`** (`p95 22,8 ms`) | **DL `+5 → +0 ms`**, pico **`-91%`** (`269 → 24 ms`), jitter **`-86%`** | [Antes (`32c8df9f`)](https://www.waveform.com/tools/bufferbloat?test-id=32c8df9f-49c9-4207-a29c-82e1a3a30423) → [Depois (`7797060f`)](https://www.waveform.com/tools/bufferbloat?test-id=7797060f-310a-45f7-83d9-cc50e16da1f0) |
+| **PC no Cabo — BufferSpeed** *(16 fluxos + carga combinada)* | **Nota `C`** · Aumento sob carga: **`+82 ms`** *(sem controle sob saturação bidirecional)* | **Nota `A+`** · Repouso `20 ms` → **DL `19 ms` (`+0 ms`)** · **UL `19 ms` (`+0 ms`)** · **Combinada `21 ms` (`+1 ms`)** · `693,9 / 633,1 Mbps` · Jitter **`1 ms`** · Perda **`0,0%`** | **`C` → `A+`**, latência sob carga **`+82 ms → +0/+1 ms`** | [Depois (`64b06e0b`)](https://bufferspeed.com/results/64b06e0b-e64a-4790-af93-cafacf85ceb4) |
+| **Wi-Fi 5 GHz — iPhone (Waveform)** | **Nota `A`** *(Gaming com alerta ⚠️)* · **DL `+11 ms`** (`p95 71,5 ms`) · UL `+2 ms` (`p95 38,3 ms`) · *CPU batia `98%` sob SQM no Wi-Fi* | **Nota `A+` (5/5 selos verdes, inclusive *Low Latency Gaming*)** · **DL `+0 ms`** (`p95 30,3 ms`, `jitter 2,2 ms`) · UL `+4 ms` (`p95 35,7 ms`) · `663,9 / 560,7 Mbps` | **`A` → `A+` (5/5 verde)**, DL **`+11 → +0 ms`**, **P95 `-41,2 ms`** | [Antes (`bc93cd71`)](https://www.waveform.com/tools/bufferbloat?test-id=bc93cd71-e4e8-4b52-a7c4-0f3f005553eb) → [Depois (`e067c2aa`)](https://www.waveform.com/tools/bufferbloat?test-id=e067c2aa-e437-45d8-8909-be48560f207c) |
+| **Wi-Fi 5 GHz — Android (Waveform)** | **Nota `A`** *(Gaming com alerta ⚠️)* · **DL `+18 ms`** (`p95 69,5 ms`, picos `156 ms`) · UL `+3 ms` (`735,2 / 403,0 Mbps`) | **Nota `A+`** · **DL `+0 ms`** (`p95 29,2 ms`, **`jitter 1,7 ms`**) · UL `+5 ms` (`mediana 25,3 ms`, `676,3 / 510,3 Mbps`) | **`A` → `A+`**, DL **`+18 → +0 ms`**, **P95 `-40,3 ms`** | [Antes (`ba7ffa5e`)](https://www.waveform.com/tools/bufferbloat?test-id=ba7ffa5e-b293-455f-ae05-6f2a5417702a) → [Depois (`e54a43d9`)](https://www.waveform.com/tools/bufferbloat?test-id=e54a43d9-d522-4c29-8afb-38cfdb889be7) |
+| **CPU & SoftIRQs (`800/720 Mbps` PPPoE)** | `CAKE` single-queue em `ifb4pppoe-wan`: **núcleo em `98%`** (~620–650 Mbps) · `516k` softirqs `NET_RX` (`299k` no Core 3) | **`cake_mq` + SFO pós-`ifb` + `dsa_gro=1` + `rx_dim_max_us=0`**: **`57k`** softirqs no Core 3 (`251k` total) · CPU folgada (`~50–64%` max core simultâneo) | **`-81%` softirqs no Core 3** (`-51%` total), fim do gargalo de 1 núcleo | [`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
+| **Estabilidade Wi-Fi & Roaming (`W6x` + `WR3000 v1`)** | `key addition failed` recorrente no log (~4× em 2h sem `PR #23181`) | **`key addition failed = 0`** (>14h contínuas, `requeues = 0`, `dmesg` limpo); `WR3000 v1` AP com `WED v2 + bridger + usteer` (`3,43 ms` ping cliente, `2,1 MB` livres) | **Zero falhas 802.11r/WPA3**, roaming limpo entre `W6x` e `WR3000 v1` | [`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
+
+> *Nota de transparência:* no teste Waveform `7797060f` do PC, o servidor remoto entregou `238,8 Mbps` de upload naquela janela; no BufferSpeed `64b06e0b` rodado no mesmo PC instantes antes, o upload sustentou `633,1 Mbps` a `19 ms` (`+0 ms` sobre repouso de `20 ms`, nota **`A+`**).
 
 ---
 
