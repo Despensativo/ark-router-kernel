@@ -56,7 +56,7 @@ generate_kmods_list() {
 		return 0
 	fi
 	find "$_kmod_dir" -maxdepth 1 -type f -name '*.apk' -exec basename {} \; \
-		| sed -E 's/-[0-9].*\.apk$//' \
+		| sed -E 's/-[0-9]+\.[0-9]+.*\.apk$//' \
 		| LC_ALL=C sort -u > "$_out_file"
 }
 
@@ -93,10 +93,20 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 		mkdir -p "$WT_DIR/${REL_TAG}"
 		cp -a "$OUT_DIR/r2/${REL_TAG}/." "$WT_DIR/${REL_TAG}/"
 		cp -f "$OUT_DIR/release/SHA256SUMS" "$WT_DIR/${REL_TAG}/SHA256SUMS"
+		_wrote_default_man=0
 		for _mf in "$OUT_DIR/release"/*.manifest; do
 			[ -f "$_mf" ] || continue
-			awk '{print $1}' "$_mf" | LC_ALL=C sort -u > "$WT_DIR/${REL_TAG}/manifest.txt"
-			break
+			_mbn="$(basename "$_mf")"
+			_mslug="${_mbn#openwrt-"${TARGET}"-"${SUBTARGET}"-}"
+			_mslug="${_mslug%.manifest}"
+			_mslug="$(printf '%s' "$_mslug" | sed -E 's/[^A-Za-z0-9._-]/_/g')"
+			if [ -n "$_mslug" ]; then
+				awk '{print $1}' "$_mf" | LC_ALL=C sort -u > "$WT_DIR/${REL_TAG}/manifest-${_mslug}.txt"
+			fi
+			if [ "$_wrote_default_man" = "0" ]; then
+				awk '{print $1}' "$_mf" | LC_ALL=C sort -u > "$WT_DIR/${REL_TAG}/manifest.txt"
+				_wrote_default_man=1
+			fi
 		done
 		if [ -f "$REPO_DIR/scripts/ark-kernel-check.sh" ]; then
 			cp -f "$REPO_DIR/scripts/ark-kernel-check.sh" "$WT_DIR/check.sh"

@@ -54,12 +54,20 @@ fetch_url() {
 json_str() {
 	_key="$1"
 	_file="$2"
+	_expr="${3:-@.$1}"
+	if command -v jsonfilter >/dev/null 2>&1; then
+		_out="$(jsonfilter -i "$_file" -e "$_expr" 2>/dev/null | head -n 1 | tr -d '\r\n' || true)"
+		if [ -n "$_out" ]; then
+			printf '%s\n' "$_out"
+			return 0
+		fi
+	fi
 	awk -v k="\"${_key}\"" '
-		index($0, k) {
-			line = $0
-			sub("^.*" k "[ \t]*:[ \t]*\"", "", line)
-			sub("\".*$", "", line)
-			print line
+		match($0, k "[ \t]*:[ \t]*\"[^\"]*\"") {
+			val = substr($0, RSTART, RLENGTH)
+			sub("^" k "[ \t]*:[ \t]*\"", "", val)
+			sub("\"$", "", val)
+			print val
 			exit
 		}
 	' "$_file"
@@ -81,8 +89,8 @@ KVER="$(uname -r 2>/dev/null || echo unknown)"
 if command -v ubus >/dev/null 2>&1 && ubus call system board > "$BOARD_JSON" 2>/dev/null; then
 	BOARD_NAME="$(json_str board_name "$BOARD_JSON")"
 	MODEL="$(json_str model "$BOARD_JSON")"
-	TARGET="$(json_str target "$BOARD_JSON")"
-	OWRT_VER="$(json_str version "$BOARD_JSON")"
+	TARGET="$(json_str target "$BOARD_JSON" '@.release.target')"
+	OWRT_VER="$(json_str version "$BOARD_JSON" '@.release.version')"
 fi
 [ -n "$BOARD_NAME" ] || [ ! -f /tmp/sysinfo/board_name ] || BOARD_NAME="$(cat /tmp/sysinfo/board_name 2>/dev/null || true)"
 [ -n "$MODEL" ] || [ ! -f /tmp/sysinfo/model ] || MODEL="$(cat /tmp/sysinfo/model 2>/dev/null || true)"
@@ -231,7 +239,7 @@ MISSING_KMODS="$TMP_DIR/missing-kmods.txt"
 : > "$MISSING_KMODS"
 
 if [ "$PKG_MGR" = "apk" ]; then
-	apk list -I 'kmod-*' 2>/dev/null | awk '{print $1}' | sed -E 's/-[0-9].*$//' | LC_ALL=C sort -u > "$INSTALLED_KMODS" || true
+	apk list -I 'kmod-*' 2>/dev/null | awk '{print $1}' | sed -E 's/-[0-9]+\.[0-9]+.*$//' | LC_ALL=C sort -u > "$INSTALLED_KMODS" || true
 elif [ "$PKG_MGR" = "opkg" ]; then
 	opkg list-installed 2>/dev/null | awk '$1 ~ /^kmod-/ {print $1}' | LC_ALL=C sort -u > "$INSTALLED_KMODS" || true
 fi
