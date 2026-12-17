@@ -1,16 +1,66 @@
 <!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><title>ARK Router Kernel Feed</title></head>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARK Router Kernel — Feed Nativo & Downloads</title>
+<style>
+:root{--bg:#0b0e14;--card:#121826;--bd:#1f2937;--txt:#e5e7eb;--mut:#9ca3af;--blue:#3b82f6;--ok:#10b981;--warn:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:36px 20px 64px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;background:#1d4ed822;color:#60a5fa;border:1px solid #2563eb55;margin-right:6px}
+.badge.ok{background:#10b98122;color:#34d399;border-color:#10b98155}
+h1{font-size:30px;margin:12px 0 6px;letter-spacing:-.02em}h1 span{color:var(--blue)}
+h2{font-size:18px;margin:0 0 12px}
+p.sub{color:var(--mut);margin:0 0 24px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px;margin-bottom:18px}
+pre{background:#090c12;border:1px solid var(--bd);border-radius:10px;padding:12px 14px;overflow-x:auto;color:#93c5fd;margin:10px 0}
+a{color:#60a5fa;text-decoration:none}a:hover{text-decoration:underline}
+.btn{display:inline-block;background:var(--blue);color:#fff;font-weight:600;padding:10px 16px;border-radius:10px;margin:6px 8px 0 0}
+.btn.sec{background:#1f2937;color:var(--txt);border:1px solid #374151}
+.btn:hover{opacity:.92;text-decoration:none}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd)}th{color:var(--mut);font-weight:600}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;color:#cbd5e1}
+.foot{color:var(--mut);font-size:13px;margin-top:26px;text-align:center}
+</style>
+</head>
 <body>
-<h1>ARK Router Kernel — Signed APK Kmod Feed</h1>
-<p>Repository: <a href="https://github.com/Despensativo/ark-router-kernel">Despensativo/ark-router-kernel</a></p>
-<p>Preflight compatibility check (read-only on OpenWrt):<br>
-<code>wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh</code></p>
-<ul>
-<li><a href="./catalog.txt">catalog.txt</a></li>
-<li><a href="./check.sh">check.sh</a></li>
-<li><a href="./25.12.6-ark2-w6x-complete/kmods-list.txt">25.12.6-ark2-w6x-complete/kmods-list.txt</a></li>
-<li><a href="./25.12.6-ark2-w6x-complete/SHA256SUMS">25.12.6-ark2-w6x-complete/SHA256SUMS</a></li>
-</ul>
+<div class="wrap">
+  <div><span class="badge">OpenWrt 25.12.6 • Linux 6.12.112</span><span class="badge ok">ECDSA Signed APK Feed</span></div>
+  <h1>ARK <span>KERNEL</span></h1>
+  <p class="sub">Feed oficial de <code>kmods</code> assinados, pré-check anti-brick e downloads validados em hardware real para o ARK Router Kernel.</p>
+
+  <div class="card">
+    <h2>1. Pré-Check Anti-Brick (rode no SSH do roteador antes de baixar)</h2>
+    <p style="color:var(--mut);margin:0 0 8px">100% somente leitura — verifica <code>board_name</code> (<code>-stock</code> vs <code>-ubootmod</code>), TLS, espaço em <code>/tmp</code> e audita todos os <code>kmod-*</code> instalados.</p>
+    <pre>wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh</pre>
+  </div>
+
+  <div class="card">
+    <h2>2. Download Validado em Hardware Real — v25.12.6-ark2-w6x-complete</h2>
+    <p style="color:var(--mut);margin:0 0 12px">Para <strong>Acer Predator Connect W6x (Stock Layout)</strong> com <code>luci-app-ark-router-full v2.2.42</code> embutido e feed GitHub Pages nativo:</p>
+    <a class="btn" href="https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin">⬇ Baixar Firmware (.bin — 29 MB)</a>
+    <a class="btn sec" href="https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-w6x-complete">Ver Página da Release</a>
+    <a class="btn sec" href="./25.12.6-ark2-w6x-complete/SHA256SUMS">SHA256SUMS</a>
+    <p class="mono" style="margin-top:12px">SHA-256: a0530af68f125173553a6bae5f620d3bbc7bd75573ad0488ad3eba617c175c71</p>
+  </div>
+
+  <div class="card">
+    <h2>3. Índices &amp; Metadados do Feed</h2>
+    <table>
+      <tr><th>Recurso</th><th>Finalidade</th></tr>
+      <tr><td><a href="./catalog.txt">catalog.txt</a></td><td>Catálogo oficial de modelos validados, SHA-256 e links de rollback Stock</td></tr>
+      <tr><td><a href="./check.sh">check.sh</a></td><td>Script POSIX BusyBox ash de pré-check anti-brick</td></tr>
+      <tr><td><a href="./25.12.6-ark2-w6x-complete/kmods-list.txt">25.12.6-ark2-w6x-complete/kmods-list.txt</a></td><td>Lista completa dos 113 <code>kmod-*</code> assinados nesta release</td></tr>
+      <tr><td><a href="./25.12.6-ark2-w6x-complete/SHA256SUMS">25.12.6-ark2-w6x-complete/SHA256SUMS</a></td><td>Checksums SHA-256 verificados dos artefatos</td></tr>
+    </table>
+  </div>
+
+  <div class="foot">
+    <a href="https://github.com/Despensativo/ark-router-kernel">GitHub: ark-router-kernel</a> ·
+    <a href="https://github.com/Despensativo/ark-router-kernel/blob/main/AGENTS.md">AGENTS.md (AI Porting Spec)</a> ·
+    <a href="https://github.com/Despensativo/ark-router">ARK Router UI (LuCI)</a>
+  </div>
+</div>
 </body>
 </html>
