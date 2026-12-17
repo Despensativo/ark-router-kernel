@@ -1,0 +1,29 @@
+# Preset: wr3000-v1-dual (16 MB SPI-NOR dual-role preset for Cudy WR3000 v1 — MT7981B)
+# Supports BOTH Satellite AP duty (usteer + wpad-mbedtls + bridger + WireGuard) AND solo Main-Router testing
+# (PPPoE + 2-core cake_mq + Post-IFB SFO + https-dns-proxy DoH + mwan3/nlbwmon/UPnP) compressed inside SquashFS.
+# Must keep total sysupgrade.bin <= 13.0 MiB so /overlay keeps >= 2.0 MiB free on 15.06 MiB firmware MTD!
+-wpad-basic-mbedtls
+wpad-mbedtls
+luci
+luci-ssl
+luci-proto-wireguard
+ca-bundle
+curl
+sqm-scripts
+kmod-sched-cake
+kmod-ifb
+kmod-sched-ctinfo
+kmod-nft-offload
+kmod-tcp-bbr
+kmod-zram
+kmod-tun
+kmod-wireguard
+https-dns-proxy
+usteer
+bridger
+wireguard-tools
+ethtool
+tc-full
+ucode-mod-socket
+owut
+attendedsysupgrade-common

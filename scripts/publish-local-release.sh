@@ -121,12 +121,22 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 			mv -f "${CAT_FILE}.tmp" "$CAT_FILE"
 		done
 
-		# Generate sleek dark-mode landing index.html for GitHub Pages
-		_first_bin=""
-		_first_sha=""
-		for _b in "$OUT_DIR/release"/*-sysupgrade.bin; do
-			[ -f "$_b" ] && { _first_bin="$(basename "$_b")"; _first_sha="$(awk -v f="$_first_bin" '$2 == f || $2 == ("*" f) {print $1; exit}' "$OUT_DIR/release/SHA256SUMS")"; break; }
-		done
+		# Generate sleek dark-mode landing index.html dynamically from catalog.txt (lists ALL validated boards!)
+		_cards_html=""
+		while IFS='|' read -r _cb _ctag _ct _cs _ckv _cvm _cst _cbin _csha _cstock _crel _ckurl _ckcnt; do
+			case "$_cb" in ''|\#*) continue ;; esac
+			_cards_html="${_cards_html}
+    <div style=\"border:1px solid var(--bd);border-radius:10px;padding:14px;margin-top:12px;background:#0e1420\">
+      <div><strong><code>${_cb}</code></strong> <span class=\"badge ok\">${_cst}</span> <span class=\"badge\">v${_ctag}</span></div>
+      <div style=\"margin-top:8px\">
+        <a class=\"btn\" href=\"https://github.com/Despensativo/ark-router-kernel/releases/download/v${_ctag}/${_cbin}\">⬇ Baixar Firmware (.bin)</a>
+        <a class=\"btn sec\" href=\"${_crel}\">Release</a>
+        <a class=\"btn sec\" href=\"./${_ctag}/kmods-list.txt\">${_ckcnt} kmods</a>
+        <a class=\"btn sec\" href=\"./${_ctag}/SHA256SUMS\">SHA256SUMS</a>
+      </div>
+      <p class=\"mono\" style=\"margin:8px 0 0\">SHA-256: ${_csha}</p>
+    </div>"
+		done < "$CAT_FILE"
 		cat > "$WT_DIR/index.html" <<EOF
 <!DOCTYPE html>
 <html lang="pt-BR">
@@ -146,11 +156,11 @@ p.sub{color:var(--mut);margin:0 0 24px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:20px;margin-bottom:18px}
 pre{background:#090c12;border:1px solid var(--bd);border-radius:10px;padding:12px 14px;overflow-x:auto;color:#93c5fd;margin:10px 0}
 a{color:#60a5fa;text-decoration:none}a:hover{text-decoration:underline}
-.btn{display:inline-block;background:var(--blue);color:#fff;font-weight:600;padding:10px 16px;border-radius:10px;margin:6px 8px 0 0}
+.btn{display:inline-block;background:var(--blue);color:#fff;font-weight:600;padding:8px 14px;border-radius:9px;margin:4px 6px 0 0;font-size:13.5px}
 .btn.sec{background:#1f2937;color:var(--txt);border:1px solid #374151}
 .btn:hover{opacity:.92;text-decoration:none}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd)}th{color:var(--mut);font-weight:600}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;color:#cbd5e1}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;word-break:break-all;color:#cbd5e1}
 .foot{color:var(--mut);font-size:13px;margin-top:26px;text-align:center}
 </style>
 </head>
@@ -167,12 +177,8 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;p
   </div>
 
   <div class="card">
-    <h2>2. Download Validado em Hardware Real — v${REL_TAG}</h2>
-    <p style="color:var(--mut);margin:0 0 12px">Para <strong>Acer Predator Connect W6x (Stock Layout)</strong> com <code>luci-app-ark-router-full v2.2.42</code> embutido e feed GitHub Pages nativo:</p>
-    <a class="btn" href="https://github.com/Despensativo/ark-router-kernel/releases/download/v${REL_TAG}/${_first_bin}">⬇ Baixar Firmware (.bin — 29 MB)</a>
-    <a class="btn sec" href="https://github.com/Despensativo/ark-router-kernel/releases/tag/v${REL_TAG}">Ver Página da Release</a>
-    <a class="btn sec" href="./${REL_TAG}/SHA256SUMS">SHA256SUMS</a>
-    <p class="mono" style="margin-top:12px">SHA-256: ${_first_sha}</p>
+    <h2>2. Downloads Validados em Hardware Real</h2>
+    <p style="color:var(--mut);margin:0">Todos incluem <code>luci-app-ark-router v2.2.42</code> embutido e feed GitHub Pages nativo:</p>${_cards_html}
   </div>
 
   <div class="card">
@@ -181,8 +187,6 @@ table{width:100%;border-collapse:collapse;font-size:14px}td,th{text-align:left;p
       <tr><th>Recurso</th><th>Finalidade</th></tr>
       <tr><td><a href="./catalog.txt">catalog.txt</a></td><td>Catálogo oficial de modelos validados, SHA-256 e links de rollback Stock</td></tr>
       <tr><td><a href="./check.sh">check.sh</a></td><td>Script POSIX BusyBox ash de pré-check anti-brick</td></tr>
-      <tr><td><a href="./${REL_TAG}/kmods-list.txt">${REL_TAG}/kmods-list.txt</a></td><td>Lista completa dos ${KMOD_COUNT} <code>kmod-*</code> assinados nesta release</td></tr>
-      <tr><td><a href="./${REL_TAG}/SHA256SUMS">${REL_TAG}/SHA256SUMS</a></td><td>Checksums SHA-256 verificados dos artefatos</td></tr>
     </table>
   </div>
 
@@ -230,17 +234,23 @@ if [ "$SKIP_RELEASE" = "1" ]; then
 fi
 
 echo "[4/4] Publishing GitHub Release v${REL_TAG} ..."
+_rel_bin=""
+_rel_man=""
+for _f in "$OUT_DIR/release"/*-sysupgrade.bin; do [ -f "$_f" ] && { _rel_bin="$(basename "$_f")"; break; }; done
+for _f in "$OUT_DIR/release"/*.manifest; do [ -f "$_f" ] && { _rel_man="$(basename "$_f")"; break; }; done
+_rel_bin_mb="$(awk -v s="$(wc -c < "$OUT_DIR/release/$_rel_bin" | tr -d ' ')" 'BEGIN{printf "%.1f MB", s/1048576}')"
+
 NOTES="## ARK Router Kernel \`v${REL_TAG}\` (OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\`)
 
-Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN). Includes \`luci-app-ark-router-full v2.2.42\` preinstalled.
+Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN). Includes \`luci-app-ark-router v2.2.42\` preinstalled.
 
 ### Which File Should I Download? / Qual Arquivo Baixar?
 | File | Size | Who Needs It |
 | :--- | :---: | :--- |
-| **\`openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin\`** | ~29 MB | **Router Owners (Acer Predator Connect W6x — Stock Layout, already running OpenWrt)** — flash via \`sysupgrade -v\` (NEVER \`-F\`). |
+| **\`${_rel_bin}\`** | ${_rel_bin_mb} | **Router Owners (hardware-validated target already running OpenWrt)** — flash via \`sysupgrade -v\` (NEVER \`-F\`). |
 | \`SHA256SUMS\` | < 1 KB | Integrity checksum verification before flashing. |
-| \`openwrt-mediatek-filogic-acer_predator-w6x-stock.manifest\` | ~9 KB | Exact list of all 307 preinstalled packages. |
-| \`ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-aarch64.tar.zst\` | ~102 MB | **Developers / Builders only** — assemble custom package presets or other Filogic profiles in ~60 s without recompiling the kernel. |
+| \`${_rel_man}\` | ~8 KB | Exact list of all preinstalled packages in SquashFS. |
+| \`ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-aarch64.tar.zst\` | ~100 MB | **Developers / Builders only** — assemble custom package presets in ~60 s without recompiling the kernel. |
 
 ### 1. Run Read-Only Preflight Check on Your Router BEFORE Flashing
 \`\`\`sh

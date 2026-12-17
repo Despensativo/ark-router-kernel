@@ -1,0 +1,82 @@
+# Dedicated 16 MB SPI-NOR config: Cudy WR3000 v1 (MediaTek MT7981B Filogic 820, dual-core)
+# Builds cudy_wr3000-v1 + exact MT7981B/SQM/CAKE/SFO/PPPoE/WireGuard/bridger kmods + online ImageBuilder.
+# Designed for BOTH Satellite AP duty AND solo Main-Router testing (PPPoE + 2-core cake_mq + Post-IFB SFO + DoH).
+
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_wr3000-v1=y
+# CONFIG_TARGET_MULTI_PROFILE is not set
+# CONFIG_TARGET_ALL_PROFILES is not set
+# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
+# CONFIG_ALL_KMODS is not set
+# CONFIG_ALL_NONSHARED is not set
+# CONFIG_BUILDBOT is not set
+# CONFIG_COLLECT_KERNEL_DEBUG is not set
+# CONFIG_MAKE_TOOLCHAIN is not set
+# CONFIG_SDK is not set
+# CONFIG_BUILD_LOG is not set
+
+CONFIG_DEVEL=y
+CONFIG_KERNEL_CFLAGS="-mtune=cortex-a53"
+CONFIG_BPF_TOOLCHAIN_HOST=y
+CONFIG_AUTOREMOVE=y
+CONFIG_SIGNED_PACKAGES=y
+
+# Lightweight online ImageBuilder (pulls userspace from official OpenWrt 25.12.6 CDN, bundles custom kmods locally)
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+
+# Cudy WR3000 v1 hardware (MT7981B Filogic 820 — no USB) + SQM/CAKE/SFO/PPPoE/WireGuard/bridger kmods
+CONFIG_PACKAGE_kmod-crypto-hw-safexcel=m
+CONFIG_PACKAGE_kmod-gpio-button-hotplug=m
+CONFIG_PACKAGE_kmod-leds-gpio=m
+CONFIG_PACKAGE_kmod-mt7915e=m
+CONFIG_PACKAGE_kmod-mt7981-firmware=m
+CONFIG_PACKAGE_mt7981-wo-firmware=m
+CONFIG_PACKAGE_kmod-ppp=m
+CONFIG_PACKAGE_kmod-pppoe=m
+CONFIG_PACKAGE_kmod-sched=m
+CONFIG_PACKAGE_kmod-sched-core=m
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-sched-ctinfo=m
+CONFIG_PACKAGE_kmod-sched-act-police=m
+CONFIG_PACKAGE_kmod-sched-act-vlan=m
+CONFIG_PACKAGE_kmod-sched-bpf=m
+CONFIG_PACKAGE_kmod-sched-flower=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_kmod-nft-core=m
+CONFIG_PACKAGE_kmod-nft-nat=m
+CONFIG_PACKAGE_kmod-nft-fib=m
+CONFIG_PACKAGE_kmod-nft-offload=m
+CONFIG_PACKAGE_kmod-nft-compat=m
+CONFIG_PACKAGE_kmod-nf-conntrack-netlink=m
+CONFIG_PACKAGE_kmod-ipt-conntrack=m
+CONFIG_PACKAGE_kmod-ipt-conntrack-extra=m
+CONFIG_PACKAGE_kmod-ipt-ipopt=m
+CONFIG_PACKAGE_kmod-ipt-ipset=m
+CONFIG_PACKAGE_kmod-ipt-nat=m
+CONFIG_PACKAGE_kmod-ipt-raw=m
+CONFIG_PACKAGE_kmod-ip6tables=m
+CONFIG_PACKAGE_kmod-nf-ipt6=m
+CONFIG_PACKAGE_kmod-tcp-bbr=m
+CONFIG_PACKAGE_kmod-zram=m
+CONFIG_PACKAGE_kmod-tun=m
+CONFIG_PACKAGE_kmod-wireguard=m
+CONFIG_PACKAGE_kmod-macvlan=m
+
+# Target-specific non-kmod libraries/tools required by luci-app-ark-router (Lite) + mwan3 + SQM + WireGuard
+CONFIG_PACKAGE_librt=m
+CONFIG_PACKAGE_libpthread=m
+CONFIG_PACKAGE_libatomic=m
+CONFIG_PACKAGE_libstdcpp=m
+CONFIG_PACKAGE_libxtables=m
+CONFIG_PACKAGE_libip4tc=m
+CONFIG_PACKAGE_libip6tc=m
+CONFIG_PACKAGE_libiptext=m
+CONFIG_PACKAGE_libiptext-nft=m
+CONFIG_PACKAGE_libiptext6=m
+CONFIG_PACKAGE_xtables-nft=m
+CONFIG_PACKAGE_iptables-nft=m
+CONFIG_PACKAGE_ip6tables-nft=m
+CONFIG_PACKAGE_iptables-mod-conntrack-extra=m
+CONFIG_PACKAGE_iptables-mod-ipopt=m

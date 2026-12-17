@@ -30,6 +30,8 @@ elif [ "$MODE" = "w6x" ]; then
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x"
 elif [ "$MODE" = "w6x-complete" ]; then
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x-complete"
+elif [ "$MODE" = "wr3000" ]; then
+	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-wr3000"
 else
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}"
 fi
@@ -163,6 +165,8 @@ cd "$OWRT_DIR"
 ./scripts/feeds install -a
 if [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; then
 	DIFFCONFIG="$REPO_RO/configs/w6x-test.diffconfig"
+elif [ "$MODE" = "wr3000" ]; then
+	DIFFCONFIG="$REPO_RO/configs/wr3000-v1.diffconfig"
 else
 	DIFFCONFIG="$REPO_RO/configs/filogic.diffconfig"
 fi
@@ -333,6 +337,7 @@ mkdir -p "$ARK_APK_DIR"
 if [ "$INCLUDE_ARK_UI" = "1" ]; then
 	NEED_FLAVORS="full lite"
 	[ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ] && NEED_FLAVORS="full"
+	[ "$MODE" = "wr3000" ] && NEED_FLAVORS="lite"
 	LOCAL_FULL=""
 	LOCAL_LITE=""
 	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
@@ -356,6 +361,9 @@ if [ "$INCLUDE_ARK_UI" = "1" ]; then
 	if { [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; } && [ -n "$LOCAL_FULL" ]; then
 		echo "[INFO] Using local luci-app-ark-router-full .apk from $ARK_LOCAL_APK_DIR"
 		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
+	elif [ "$MODE" = "wr3000" ] && [ -n "$LOCAL_LITE" ]; then
+		echo "[INFO] Using local luci-app-ark-router (Lite) .apk from $ARK_LOCAL_APK_DIR"
+		stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages"
 	elif [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
 		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
 		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
@@ -394,6 +402,8 @@ if [ "$MODE" = "w6x" ]; then
 	build_one "acer_predator-w6x-stock" "${ARK_W6X_PRESET:-router-full}" "full"
 elif [ "$MODE" = "w6x-complete" ]; then
 	build_one "acer_predator-w6x-stock" "w6x-73-1-complete" "full"
+elif [ "$MODE" = "wr3000" ]; then
+	build_one "cudy_wr3000-v1" "${ARK_WR3000_PRESET:-wr3000-v1-dual}" "lite"
 elif [ "$MODE" = "flagship" ]; then
 	python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
 	while read -r p pr fl; do
@@ -412,22 +422,48 @@ if [ -x "$UNSQUASH" ]; then
 		[ -f "$_bin" ] || continue
 		_chk_dir="$WORK_ROOT/perm-check"
 		rm -rf "$_chk_dir" && mkdir -p "$_chk_dir"
+		_root_sq=""
 		if tar -xf "$_bin" -C "$_chk_dir" 2>/dev/null; then
 			_root_sq="$(find "$_chk_dir" -maxdepth 2 -name root -type f | head -n 1)"
-			if [ -n "$_root_sq" ]; then
-				_sq_list="$("$UNSQUASH" -ll "$_root_sq")"
-				_bad_dirs="$(printf '%s\n' "$_sq_list" | grep -E '^d...------' | grep -vE ' squashfs-root/(root|etc/ssl/private)$' || true)"
-				_bad_web="$(printf '%s\n' "$_sq_list" | grep -E '^[-d]...------.* squashfs-root/(www(/|$)|usr/share/(luci|rpcd|ucode)(/|$)|etc/apk/keys(/|$)|etc/(passwd|group|openwrt_release)$)' || true)"
-				if [ -n "$_bad_dirs" ] || [ -n "$_bad_web" ]; then
-					echo "FATAL: Non-traversable/unreadable 0700/0600 paths detected inside $_bin:" >&2
-					[ -n "$_bad_dirs" ] && printf '%s\n' "$_bad_dirs" >&2
-					[ -n "$_bad_web" ] && printf '%s\n' "$_bad_web" >&2
+		else
+			# Raw SPI-NOR sysupgrade.bin (e.g. cudy_wr3000-v1): locate SquashFS magic 'hsqs'
+			python3 -c '
+import sys
+data = open(sys.argv[1], "rb").read()
+idx = data.find(b"hsqs")
+if idx >= 0:
+    open(sys.argv[2], "wb").write(data[idx:])
+' "$_bin" "$_chk_dir/root.squashfs" 2>/dev/null || true
+			[ -s "$_chk_dir/root.squashfs" ] && _root_sq="$_chk_dir/root.squashfs"
+		fi
+		if [ -n "$_root_sq" ]; then
+			_sq_list="$("$UNSQUASH" -ll "$_root_sq")"
+			_bad_dirs="$(printf '%s\n' "$_sq_list" | grep -E '^d...------' | grep -vE ' squashfs-root/(root|etc/ssl/private)$' || true)"
+			_bad_web="$(printf '%s\n' "$_sq_list" | grep -E '^[-d]...------.* squashfs-root/(www(/|$)|usr/share/(luci|rpcd|ucode)(/|$)|etc/apk/keys(/|$)|etc/(passwd|group|openwrt_release)$)' || true)"
+			if [ -n "$_bad_dirs" ] || [ -n "$_bad_web" ]; then
+				echo "FATAL: Non-traversable/unreadable 0700/0600 paths detected inside $_bin:" >&2
+				[ -n "$_bad_dirs" ] && printf '%s\n' "$_bad_dirs" >&2
+				[ -n "$_bad_web" ] && printf '%s\n' "$_bad_web" >&2
+				rm -rf "$_chk_dir"
+				exit 1
+			fi
+			echo "[OK] SquashFS 0755/0644 permission gate passed for $(basename "$_bin")"
+		else
+			echo "WARNING: Could not extract SquashFS from $(basename "$_bin") for permission gate" >&2
+		fi
+		case "$(basename "$_bin")" in
+			*cudy_wr3000-v1*-sysupgrade.bin)
+				_bin_sz="$(wc -c < "$_bin" | tr -d ' ')"
+				_mtd_max=15794176
+				_free_ovl=$(( (_mtd_max - _bin_sz) / 1024 ))
+				echo "[INFO] 16 MB SPI-NOR flash budget ($(basename "$_bin")): $((_bin_sz / 1024)) KiB / $((_mtd_max / 1024)) KiB (projected /overlay free: ~${_free_ovl} KiB)"
+				if [ "$_bin_sz" -gt 14155776 ]; then
+					echo "FATAL: $(basename "$_bin") exceeds 13.5 MiB safe SPI-NOR ceiling (< 1.5 MiB /overlay left)!" >&2
 					rm -rf "$_chk_dir"
 					exit 1
 				fi
-				echo "[OK] SquashFS 0755/0644 permission gate passed for $(basename "$_bin")"
-			fi
-		fi
+				;;
+		esac
 		rm -rf "$_chk_dir"
 	done
 fi
