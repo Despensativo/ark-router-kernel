@@ -93,6 +93,11 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 		mkdir -p "$WT_DIR/${REL_TAG}"
 		cp -a "$OUT_DIR/r2/${REL_TAG}/." "$WT_DIR/${REL_TAG}/"
 		cp -f "$OUT_DIR/release/SHA256SUMS" "$WT_DIR/${REL_TAG}/SHA256SUMS"
+		for _mf in "$OUT_DIR/release"/*.manifest; do
+			[ -f "$_mf" ] || continue
+			awk '{print $1}' "$_mf" | LC_ALL=C sort -u > "$WT_DIR/${REL_TAG}/manifest.txt"
+			break
+		done
 		if [ -f "$REPO_DIR/scripts/ark-kernel-check.sh" ]; then
 			cp -f "$REPO_DIR/scripts/ark-kernel-check.sh" "$WT_DIR/check.sh"
 			chmod 0644 "$WT_DIR/check.sh"
