@@ -4,13 +4,16 @@
 # on macOS Apple Silicon (native arm64, zero GitHub Actions dependence, zero cost).
 #
 # Usage:
-#   sh scripts/build-core-local.sh [w6x|pilot|flagship] [--no-ark-ui]
+#   sh scripts/build-core-local.sh [w6x|w6x-complete|wr3000|filogic-16mb|pilot|flagship] [--no-ark-ui]
 #
 # Modes:
-#   w6x                : Fast single-profile validation build (acer_predator-w6x-stock + required kmods ONLY)
-#   pilot    (default) : Builds kernel + ALL ~1,106 signed kmods + self-contained ImageBuilder +
-#                        acer_predator-w6x-stock, glinet_gl-mt6000, cudy_wr3000-v1 (16MB lab)
-#   flagship           : Builds all 10 flagship profiles from presets/flagship-models.json
+#   w6x                : Fast single-profile validation build (acer_predator-w6x-stock + required kmods ONLY, BTF=y)
+#   w6x-complete       : Full live-mirror build for acer_predator-w6x-stock (w6x-73-1-complete, BTF=y)
+#   wr3000             : Fast single-profile 16 MB SPI-NOR build (cudy_wr3000-v1, wr3000-v1.diffconfig, BTF=n)
+#   filogic-16mb       : Unified 16 MB SPI-NOR build (configs/filogic-16mb.diffconfig, BTF=n, ALL_KMODS + ImageBuilder)
+#   pilot    (default) : Builds >= 32 MB BTF=y core (acer_predator-w6x-stock, glinet_gl-mt6000) AND chains
+#                        filogic-16mb (BTF=n, configs/filogic-16mb.diffconfig) for cudy_wr3000-v1 (unless ARK_SKIP_16MB=1)
+#   flagship           : Builds >= 32 MB flagship profiles (BTF=y) AND chains filogic-16mb (BTF=n) for 16 MB profiles
 set -eu
 
 MODE="${1:-pilot}"
@@ -23,6 +26,8 @@ SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
 REPO_DIR="$(CDPATH='' cd -- "$SCRIPT_DIR/.." && pwd)"
 # shellcheck source=../upstream.env
 . "$REPO_DIR/upstream.env"
+# shellcheck source=./lib-build-helpers.sh
+. "$SCRIPT_DIR/lib-build-helpers.sh"
 
 if [ -n "${ARK_RELEASE_TAG:-}" ]; then
 	REL_TAG="$ARK_RELEASE_TAG"
@@ -32,6 +37,8 @@ elif [ "$MODE" = "w6x-complete" ]; then
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-w6x-complete"
 elif [ "$MODE" = "wr3000" ]; then
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-wr3000"
+elif ark_is_16mb_target "$MODE" "$MODE"; then
+	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}-16mb"
 else
 	REL_TAG="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}"
 fi
@@ -86,6 +93,7 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 			-e ARK_INSIDE_CONTAINER=1 \
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
+			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
 			-e ARK_LOCAL_APK_DIR=/ark-apks \
 			-v "$REPO_DIR:/repo:ro" \
 			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
@@ -100,6 +108,7 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 			-e ARK_INSIDE_CONTAINER=1 \
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
+			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
 			-v "$REPO_DIR:/repo:ro" \
 			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
 			-v "$REPO_DIR/out:/out" \
@@ -167,10 +176,16 @@ if [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; then
 	DIFFCONFIG="$REPO_RO/configs/w6x-test.diffconfig"
 elif [ "$MODE" = "wr3000" ]; then
 	DIFFCONFIG="$REPO_RO/configs/wr3000-v1.diffconfig"
+elif ark_is_16mb_target "$MODE" "$MODE"; then
+	DIFFCONFIG="$REPO_RO/configs/filogic-16mb.diffconfig"
 else
 	DIFFCONFIG="$REPO_RO/configs/filogic.diffconfig"
 fi
-echo "[INFO] Using diffconfig: $DIFFCONFIG"
+IS_BTF_BUILD=0
+if grep -qx 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' "$DIFFCONFIG"; then
+	IS_BTF_BUILD=1
+fi
+echo "[INFO] Using diffconfig: $DIFFCONFIG (BTF=${IS_BTF_BUILD})"
 cp -f "$DIFFCONFIG" .config
 if [ -n "${CCACHE_DIR:-}" ]; then
 	echo "CONFIG_DEVEL=y" >> .config
@@ -183,6 +198,10 @@ openssl ec -in private-key.pem -pubout -out public-key.pem
 umask 022
 chmod 644 public-key.pem
 make defconfig
+if [ "$IS_BTF_BUILD" = "0" ] && grep -qx 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config; then
+	echo "FATAL: CONFIG_KERNEL_DEBUG_INFO_BTF=y was unexpectedly enabled in 16 MB / non-BTF .config!" >&2
+	exit 1
+fi
 # Clean stale target artifacts when switching build modes/revs (different vermagic or KERNEL_CFLAGS)
 LAST_MODE="$(cat "$OWRT_DIR/.ark-last-mode" 2>/dev/null || true)"
 if [ "$LAST_MODE" != "${MODE}:${REL_TAG}" ]; then
@@ -335,11 +354,16 @@ ARK_APK_DIR="$WORK_ROOT/ark-apk"
 rm -rf "$ARK_APK_DIR"
 mkdir -p "$ARK_APK_DIR"
 if [ "$INCLUDE_ARK_UI" = "1" ]; then
-	NEED_FLAVORS="full lite"
-	[ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ] && NEED_FLAVORS="full"
-	[ "$MODE" = "wr3000" ] && NEED_FLAVORS="lite"
+	if [ "$MODE" = "ap-16mb" ]; then
+		NEED_FLAVORS="ap"
+	elif ark_is_16mb_target "$MODE" "$MODE"; then
+		NEED_FLAVORS="${ARK_16MB_FLAVOR:-lite}"
+	else
+		NEED_FLAVORS="full"
+	fi
 	LOCAL_FULL=""
 	LOCAL_LITE=""
+	LOCAL_AP=""
 	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
 		for _cand in \
 			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-full.apk \
@@ -357,17 +381,32 @@ if [ "$INCLUDE_ARK_UI" = "1" ]; then
 			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-[0-9]*.apk; do
 			[ -f "$_cand" ] && { LOCAL_LITE="$_cand"; break; }
 		done
+		for _cand in \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-ap.apk \
+			"$ARK_LOCAL_APK_DIR"/luci-app-ark-router-ap-[0-9]*.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-ap.apk \
+			"$ARK_LOCAL_APK_DIR"/sdk/luci-app-ark-router-ap-[0-9]*.apk; do
+			[ -f "$_cand" ] && { LOCAL_AP="$_cand"; break; }
+		done
 	fi
-	if { [ "$MODE" = "w6x" ] || [ "$MODE" = "w6x-complete" ]; } && [ -n "$LOCAL_FULL" ]; then
-		echo "[INFO] Using local luci-app-ark-router-full .apk from $ARK_LOCAL_APK_DIR"
-		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
-	elif [ "$MODE" = "wr3000" ] && [ -n "$LOCAL_LITE" ]; then
-		echo "[INFO] Using local luci-app-ark-router (Lite) .apk from $ARK_LOCAL_APK_DIR"
-		stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages"
-	elif [ -n "$LOCAL_FULL" ] && [ -n "$LOCAL_LITE" ]; then
-		echo "[INFO] Using local luci-app-ark-router .apk packages from $ARK_LOCAL_APK_DIR"
-		stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages"
-		stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages"
+	_all_local=1
+	for _flv in $NEED_FLAVORS; do
+		case "$_flv" in
+			full) [ -n "$LOCAL_FULL" ] || _all_local=0 ;;
+			lite) [ -n "$LOCAL_LITE" ] || _all_local=0 ;;
+			ap)   [ -n "$LOCAL_AP" ] || _all_local=0 ;;
+			*)    _all_local=0 ;;
+		esac
+	done
+	if [ "$_all_local" = "1" ]; then
+		echo "[INFO] Using local luci-app-ark-router .apk (${NEED_FLAVORS}) from $ARK_LOCAL_APK_DIR"
+		for _flv in $NEED_FLAVORS; do
+			case "$_flv" in
+				full) stage_local_apk "$LOCAL_FULL" "$IB_SUBDIR/packages" ;;
+				lite) stage_local_apk "$LOCAL_LITE" "$IB_SUBDIR/packages" ;;
+				ap)   stage_local_apk "$LOCAL_AP" "$IB_SUBDIR/packages" ;;
+			esac
+		done
 	else
 		ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
 		ARK_VER="${ARK_TAG#v}"
@@ -387,56 +426,77 @@ fi
 build_one() {
 	_prof="$1"
 	_preset="$2"
-	_flv="$3"
-	_pkgs="$(grep -vE '^[[:space:]]*(#|$)' "$REPO_RO/presets/${_preset}.pkgs" | tr '\n' ' ')"
+	_flv="${3:-}"
+	if [ -z "$_flv" ] || [ "$_flv" = "auto" ]; then
+		_flv="$(ark_select_flavor "$_prof" "$_preset")"
+	fi
+	if ark_is_16mb_target "$_prof" "$_preset"; then
+		if [ "$IS_BTF_BUILD" = "1" ]; then
+			echo "FATAL: Refusing to assemble 16 MB SPI-NOR target ${_prof} (${_preset}) with BTF=y diffconfig ($DIFFCONFIG); use configs/filogic-16mb.diffconfig." >&2
+			exit 1
+		fi
+		if [ "$_flv" = "full" ]; then
+			_flv="$(ark_select_flavor "$_prof" "$_preset")"
+			echo "[WARN] Downgraded ARK flavor from 'full' to '${_flv}' for 16 MB SPI-NOR target ${_prof} (${_preset})"
+		fi
+	fi
+	_pkgs=""
+	if [ "$_preset" != "clean" ]; then
+		_preset_file="$REPO_RO/presets/${_preset}.pkgs"
+		[ -f "$_preset_file" ] || { echo "ERROR: Preset file not found: $_preset_file" >&2; exit 1; }
+		_pkgs="$(grep -vE '^[[:space:]]*(#|$)' "$_preset_file" | tr '\n' ' ')"
+	fi
 	if [ "$INCLUDE_ARK_UI" = "1" ]; then
 		_pkgs="${_pkgs} $(ark_pkg_name "$_flv")"
 	fi
 	_files_dir="$IB_SUBDIR/ark-files"
-	# Pre-bundle SHA-256 verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB main router presets (never on 16 MB SPI-NOR)
-	case "$_preset" in
-		wr3000-*|*-16mb*) ;;
-		*)
-			_einat_ver="v0.2.0"
-			_einat_sha="72a748569ba37601a379ce795e0faf73c8c871bfc7f17231ea06c6da911db4c3"
-			_einat_cache="$WORK_ROOT/einat-${_einat_ver}-aarch64"
-			if [ ! -f "$_einat_cache" ] || ! printf '%s  %s\n' "$_einat_sha" "$_einat_cache" | sha256sum -c - >/dev/null 2>&1; then
-				echo "[INFO] Fetching verified einat-ebpf ${_einat_ver} (aarch64 static)..."
-				curl -fsSL "https://github.com/EHfive/einat-ebpf/releases/download/${_einat_ver}/einat-static-aarch64-unknown-linux-musl" -o "${_einat_cache}.tmp"
-				printf '%s  %s\n' "$_einat_sha" "${_einat_cache}.tmp" | sha256sum -c -
-				mv -f "${_einat_cache}.tmp" "$_einat_cache"
-				chmod 0755 "$_einat_cache"
-			fi
-			_files_dir="$IB_SUBDIR/ark-files-full"
-			rm -rf "$_files_dir"
-			cp -a "$IB_SUBDIR/ark-files" "$_files_dir"
-			mkdir -p "$_files_dir/usr/bin"
-			cp -f "$_einat_cache" "$_files_dir/usr/bin/einat"
-			chmod 0755 "$_files_dir/usr/bin/einat"
-			echo "[OK] Bundled verified /usr/bin/einat (${_einat_ver}) for ${_prof} (${_preset})"
-			;;
-	esac
-	echo "[BUILD] profile=${_prof} preset=${_preset} ark=${_flv}"
+	# Pre-bundle SHA-256 verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB BTF=y Filogic builds
+	if [ "$IS_BTF_BUILD" = "1" ] && ! ark_is_16mb_target "$_prof" "$_preset"; then
+		_files_dir="$IB_SUBDIR/ark-files-full"
+		ark_bundle_einat "$IB_SUBDIR/ark-files" "$_files_dir" "$WORK_ROOT" "$_prof" "$_preset"
+	fi
+	echo "[BUILD] profile=${_prof} preset=${_preset} ark=${_flv} btf=${IS_BTF_BUILD}"
 	# shellcheck disable=SC2086
 	make -C "$IB_SUBDIR" image PROFILE="$_prof" PACKAGES="$_pkgs" FILES="$_files_dir"
 	cp -f "$IB_SUBDIR"/bin/targets/*/*/*"${_prof}"* "$OUT_ROOT/release/"
 }
 
+NEED_CHAIN_16MB=0
 if [ "$MODE" = "w6x" ]; then
 	build_one "acer_predator-w6x-stock" "${ARK_W6X_PRESET:-router-full}" "full"
 elif [ "$MODE" = "w6x-complete" ]; then
 	build_one "acer_predator-w6x-stock" "w6x-73-1-complete" "full"
 elif [ "$MODE" = "wr3000" ]; then
 	build_one "cudy_wr3000-v1" "${ARK_WR3000_PRESET:-wr3000-v1-dual}" "lite"
+elif ark_is_16mb_target "$MODE" "$MODE"; then
+	if [ "${ARK_16MB_MODELS_FROM_FLAGSHIP:-0}" = "1" ]; then
+		python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
+		while read -r p pr fl; do
+			if ark_is_16mb_target "$p" "$pr"; then
+				build_one "$p" "$pr" "$fl"
+			fi
+		done
+	else
+		_prof_16="${ARK_16MB_PROFILE:-cudy_wr3000-v1}"
+		_preset_16="${ARK_16MB_PRESET:-router-lite-16mb}"
+		_flv_16="${ARK_16MB_FLAVOR:-$(ark_select_flavor "$_prof_16" "$MODE")}"
+		build_one "$_prof_16" "$_preset_16" "$_flv_16"
+	fi
 elif [ "$MODE" = "flagship" ]; then
 	python3 -c "import json; [print(m['profile'], m['preset'], m['ark_flavor']) for m in json.load(open('$REPO_RO/presets/flagship-models.json'))['flagship_models']]" | \
 	while read -r p pr fl; do
+		if ark_is_16mb_target "$p" "$pr"; then
+			echo "[INFO] Deferring 16 MB SPI-NOR profile ${p} (${pr}) to BTF=n filogic-16mb stage."
+			continue
+		fi
 		build_one "$p" "$pr" "$fl"
 	done
+	NEED_CHAIN_16MB=1
 else
 	build_one "acer_predator-w6x-stock" "router-full" "full"
 	build_one "glinet_gl-mt6000" "router-full" "full"
-	build_one "cudy_wr3000-v1" "router-lite-16mb" "lite"
+	echo "[INFO] Deferring 16 MB SPI-NOR profile cudy_wr3000-v1 (router-lite-16mb) to BTF=n filogic-16mb stage."
+	NEED_CHAIN_16MB=1
 fi
 
 echo "=== [6/6] Verifying SquashFS permissions (anti-0700 soft-brick gate) & generating SHA256SUMS ==="
@@ -475,22 +535,13 @@ if idx >= 0:
 		else
 			echo "WARNING: Could not extract SquashFS from $(basename "$_bin") for permission gate" >&2
 		fi
-		case "$(basename "$_bin")" in
-			*cudy_wr3000-v1*-sysupgrade.bin)
-				_bin_sz="$(wc -c < "$_bin" | tr -d ' ')"
-				_mtd_max=15794176
-				_free_ovl=$(( (_mtd_max - _bin_sz) / 1024 ))
-				echo "[INFO] 16 MB SPI-NOR flash budget ($(basename "$_bin")): $((_bin_sz / 1024)) KiB / $((_mtd_max / 1024)) KiB (projected /overlay free: ~${_free_ovl} KiB)"
-				if [ "$_bin_sz" -gt 14155776 ]; then
-					echo "FATAL: $(basename "$_bin") exceeds 13.5 MiB safe SPI-NOR ceiling (< 1.5 MiB /overlay left)!" >&2
-					rm -rf "$_chk_dir"
-					exit 1
-				fi
-				;;
-		esac
 		rm -rf "$_chk_dir"
 	done
 fi
+for _bin in "$OUT_ROOT/release"/*-sysupgrade.bin; do
+	[ -f "$_bin" ] || continue
+	ark_check_16mb_image_size "$_bin" "" "$MODE"
+done
 cat > "$OUT_ROOT/build-meta.env" <<EOF
 REL_TAG=${REL_TAG}
 OPENWRT_TAG=${OPENWRT_TAG}
@@ -501,3 +552,15 @@ EOF
 (cd "$OUT_ROOT/release" && rm -f SHA256SUMS && sha256sum * > SHA256SUMS && sha256sum -c SHA256SUMS)
 echo "[DONE] Offline build complete in: $OUT_ROOT"
 ls -lh "$OUT_ROOT/release"
+
+if [ "$NEED_CHAIN_16MB" = "1" ] && [ "${ARK_SKIP_16MB:-0}" != "1" ]; then
+	echo "=== [CHAIN] Building 16 MB SPI-NOR non-BTF stage (configs/filogic-16mb.diffconfig) -> ${REL_TAG}-16mb ==="
+	_chain_flagship=0
+	[ "$MODE" = "flagship" ] && _chain_flagship=1
+	set -- sh "$SCRIPT_DIR/build-core-local.sh" filogic-16mb
+	[ "$INCLUDE_ARK_UI" = "0" ] && set -- "$@" --no-ark-ui
+	ARK_RELEASE_TAG="${REL_TAG}-16mb" \
+	ARK_16MB_MODELS_FROM_FLAGSHIP="$_chain_flagship" \
+	ARK_SKIP_16MB=1 \
+	"$@"
+fi

@@ -1,0 +1,56 @@
+# Unified mediatek/filogic 16 MB SPI-NOR Stage-1 Kernel + All-Kmods + ImageBuilder config (BTF=n)
+# Identical to configs/filogic.diffconfig EXCEPT BTF and kernel debug info are disabled to save
+# ~765 KiB compressed kernel flash and ~4.44 MiB permanent kernel RAM on 16 MB SPI-NOR Filogic boards
+# (e.g. Cudy WR3000 v1, Cudy RE3000 v1, TOTOLINK X6000R, Wavlink WL-WN586X3/WN573HX3, YunCore AX835)
+# where einat-ebpf is not bundled.
+
+CONFIG_TARGET_mediatek=y
+CONFIG_TARGET_mediatek_filogic=y
+CONFIG_TARGET_MULTI_PROFILE=y
+# CONFIG_TARGET_ALL_PROFILES is not set
+# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
+
+# Minimal Stage-1 16 MB SPI-NOR reference profile (Stage-2 ImageBuilder builds any 16 MB Filogic model in ~60s)
+CONFIG_TARGET_DEVICE_mediatek_filogic_DEVICE_cudy_wr3000-v1=y
+
+# Compile ALL kmods (~1,106 .apk = ~43 MB) so apk add kmod-* never hits vermagic mismatch
+CONFIG_ALL_KMODS=y
+CONFIG_SIGNED_PACKAGES=y
+CONFIG_BUILDBOT=y
+
+# Use host LLVM/Clang (>= 12; Ubuntu 24.04 ships LLVM 18) for eBPF targets instead of building LLVM 21 from source
+# Auto-remove completed package build_dir trees (prevents 87x u-boot + 43x ATF from exhausting 60 GB disk / 4M inodes)
+CONFIG_DEVEL=y
+CONFIG_KERNEL_CFLAGS="-mtune=cortex-a53"
+CONFIG_BPF_TOOLCHAIN_HOST=y
+CONFIG_AUTOREMOVE=y
+
+# BTF / DEBUG_INFO explicitly disabled on 16 MB SPI-NOR (prevents CONFIG_BUILDBOT / !SMALL_FLASH from enabling DWARF/BTF bloat)
+# CONFIG_COLLECT_KERNEL_DEBUG is not set
+# CONFIG_KERNEL_DEBUG_KERNEL is not set
+# CONFIG_KERNEL_DEBUG_INFO is not set
+# CONFIG_KERNEL_DEBUG_INFO_REDUCED is not set
+# CONFIG_KERNEL_DEBUG_INFO_BTF is not set
+# CONFIG_KERNEL_MODULE_ALLOW_BTF_MISMATCH is not set
+
+# Generate lightweight online ImageBuilder (~564 MB .tar.zst, pulls userspace from official OpenWrt CDN)
+CONFIG_IB=y
+# CONFIG_IB_STANDALONE is not set
+# CONFIG_SDK is not set
+# CONFIG_MAKE_TOOLCHAIN is not set
+# CONFIG_BUILD_LOG is not set
+
+# Ensure core SQM/Netfilter/Offload/WireGuard/NAT64 kmods are always built into the kmod feed
+CONFIG_PACKAGE_kmod-sched-cake=m
+CONFIG_PACKAGE_kmod-ifb=m
+CONFIG_PACKAGE_kmod-sched-ctinfo=m
+CONFIG_PACKAGE_kmod-nft-offload=m
+CONFIG_PACKAGE_kmod-wireguard=m
+CONFIG_PACKAGE_kmod-tcp-bbr=m
+CONFIG_PACKAGE_kmod-tun=m
+CONFIG_PACKAGE_kmod-zram=m
+# Userspace bridger lives in official OpenWrt base feed; ensure its TC/BPF kmod deps are built
+CONFIG_PACKAGE_kmod-sched-flower=m
+CONFIG_PACKAGE_kmod-sched-bpf=m
+CONFIG_PACKAGE_kmod-sched-act-vlan=m
+CONFIG_PACKAGE_luci=m

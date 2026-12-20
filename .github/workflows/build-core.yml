@@ -113,6 +113,7 @@ jobs:
             cp -f openwrt/public-key.pem files-common/etc/apk/keys/ark-kernel.pem
           fi
           cd openwrt
+          umask 022
           make defconfig
           make target/linux/prepare V=s
 
@@ -123,6 +124,7 @@ jobs:
       - name: Build unified mediatek/filogic kernel, all kmods (~1,106) and ImageBuilder
         working-directory: openwrt
         run: |
+          umask 022
           make -j"$(nproc)" V=sc
 
       - name: Extract vermagic, bake ROM distfeeds/caps into ImageBuilder & stage outputs
@@ -235,8 +237,222 @@ jobs:
           path: stage-out/${{ steps.kmeta.outputs.ib_name }}
           retention-days: 7
 
+  build-filogic-16mb-core:
+    runs-on: ubuntu-latest
+    outputs:
+      release_tag_16mb: ${{ steps.meta.outputs.release_tag_16mb }}
+      kver_full: ${{ steps.kmeta.outputs.kver_full }}
+      vermagic: ${{ steps.kmeta.outputs.vermagic }}
+      ib_name: ${{ steps.kmeta.outputs.ib_name }}
+    steps:
+      - name: Checkout ark-router-kernel
+        uses: actions/checkout@v4
+
+      - name: Free disk space on runner (+35 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          sudo apt-get clean
+          df -h
+
+      - name: Install OpenWrt build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang llvm lld flex bison g++ gawk gcc-multilib g++-multilib \
+            gettext git libncurses-dev libssl-dev python3-setuptools rsync swig unzip zlib1g-dev \
+            file wget zstd ccache
+
+      - name: Resolve release metadata (16 MB SPI-NOR non-BTF)
+        id: meta
+        run: |
+          source upstream.env
+          REL="${{ inputs.release_tag }}"
+          [ -n "$REL" ] || REL="${OPENWRT_RELEASE}-${ARK_KERNEL_REV}"
+          REL_16MB="${REL}-16mb"
+          echo "release_tag_16mb=${REL_16MB}" >> "$GITHUB_OUTPUT"
+          echo "openwrt_tag=${OPENWRT_TAG}" >> "$GITHUB_OUTPUT"
+          echo "openwrt_sha=${OPENWRT_SHA}" >> "$GITHUB_OUTPUT"
+          echo "openwrt_release=${OPENWRT_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "feed_base=${ARK_KMOD_FEED_BASE}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout pinned upstream OpenWrt (${{ steps.meta.outputs.openwrt_tag }})
+        run: |
+          source upstream.env
+          git clone --depth=1 --branch "$OPENWRT_TAG" "$OPENWRT_REPO" openwrt
+          ACTUAL_SHA="$(git -C openwrt rev-parse HEAD)"
+          echo "Checked out OpenWrt SHA: $ACTUAL_SHA"
+          if [ -n "${OPENWRT_SHA:-}" ] && [ "$ACTUAL_SHA" != "$OPENWRT_SHA" ]; then
+            echo "ERROR: Tag SHA mismatch! Expected $OPENWRT_SHA, got $ACTUAL_SHA" >&2
+            exit 1
+          fi
+
+      - name: Cache OpenWrt dl/ and ccache (16 MB SPI-NOR)
+        uses: actions/cache@v4
+        with:
+          path: |
+            openwrt/dl
+            ~/.ccache
+          key: owrt-filogic-16mb-${{ steps.meta.outputs.openwrt_tag }}-${{ hashFiles('configs/filogic-16mb.diffconfig') }}
+          restore-keys: |
+            owrt-filogic-16mb-${{ steps.meta.outputs.openwrt_tag }}-
+            owrt-filogic-${{ steps.meta.outputs.openwrt_tag }}-
+
+      - name: Apply ARK Router Kernel surgical patch queue
+        run: |
+          sh scripts/apply-patches.sh openwrt target-filogic
+
+      - name: Update and install OpenWrt feeds
+        working-directory: openwrt
+        run: |
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Configure signing key and 16 MB non-BTF diffconfig
+        env:
+          ARK_APK_SIGN_PRIV_PEM: ${{ secrets.ARK_APK_SIGN_PRIV_PEM }}
+        run: |
+          cp configs/filogic-16mb.diffconfig openwrt/.config
+          if [ -n "${ARK_APK_SIGN_PRIV_PEM:-}" ]; then
+            umask 077
+            printf '%s\n' "$ARK_APK_SIGN_PRIV_PEM" > openwrt/private-key.pem
+            openssl ec -in openwrt/private-key.pem -pubout -out openwrt/public-key.pem
+            chmod 644 openwrt/public-key.pem
+            mkdir -p files-common/etc/apk/keys
+            cp -f openwrt/public-key.pem files-common/etc/apk/keys/ark-kernel.pem
+            echo "[OK] Loaded ECDSA signing key from secret."
+          else
+            echo "[WARN] ARK_APK_SIGN_PRIV_PEM secret not set — generating ephemeral keypair for test build."
+            openssl ecparam -name prime256v1 -genkey -noout -out openwrt/private-key.pem
+            openssl ec -in openwrt/private-key.pem -pubout -out openwrt/public-key.pem
+            chmod 644 openwrt/public-key.pem
+            mkdir -p files-common/etc/apk/keys
+            cp -f openwrt/public-key.pem files-common/etc/apk/keys/ark-kernel.pem
+          fi
+          cd openwrt
+          umask 022
+          make defconfig
+          if grep -qx 'CONFIG_KERNEL_DEBUG_INFO_BTF=y' .config; then
+            echo "FATAL: CONFIG_KERNEL_DEBUG_INFO_BTF=y must remain disabled for 16 MB SPI-NOR!" >&2
+            exit 1
+          fi
+          make target/linux/prepare V=s
+
+      - name: Download sources
+        working-directory: openwrt
+        run: make download -j8
+
+      - name: Build 16 MB SPI-NOR mediatek/filogic non-BTF kernel, all kmods and ImageBuilder
+        working-directory: openwrt
+        run: |
+          umask 022
+          make -j"$(nproc)" V=sc
+
+      - name: Extract vermagic, bake ROM distfeeds/caps into 16 MB ImageBuilder & stage outputs
+        id: kmeta
+        env:
+          VAR_FEED_BASE: ${{ vars.ARK_KMOD_FEED_BASE }}
+        run: |
+          set -euo pipefail
+          REL="${{ steps.meta.outputs.release_tag_16mb }}"
+          FEED_BASE="${VAR_FEED_BASE:-${{ steps.meta.outputs.feed_base }}}"
+          KERNEL_VER_FILE="$(find openwrt/staging_dir/target-* -maxdepth 1 -type f -name 'kernel.version' | head -n 1)"
+          if [ -n "$KERNEL_VER_FILE" ] && [ -s "$KERNEL_VER_FILE" ]; then
+            _kver_raw="$(tr -d ' \t\r\n' < "$KERNEL_VER_FILE")"
+            KVER_FULL="${_kver_raw%%~*}"
+            _kver_rest="${_kver_raw#*~}"
+            VERMAGIC="${_kver_rest%%-*}"
+          else
+            VERMAGIC_FILE="$(find openwrt/build_dir/target-*/linux-mediatek_filogic -maxdepth 2 -type f -name '.vermagic' | head -n 1)"
+            [ -n "$VERMAGIC_FILE" ] || { echo "ERROR: kernel.version / .vermagic missing!" >&2; exit 1; }
+            KVER_FULL="$(basename "$(dirname "$VERMAGIC_FILE")" | sed 's/^linux-//')"
+            VERMAGIC="$(tr -d ' \t\r\n' < "$VERMAGIC_FILE")"
+          fi
+          echo "kver_full=${KVER_FULL}" >> "$GITHUB_OUTPUT"
+          echo "vermagic=${VERMAGIC}" >> "$GITHUB_OUTPUT"
+          echo "Built 16 MB non-BTF kernel=${KVER_FULL} vermagic=${VERMAGIC}"
+
+          TARGET_PKG_SRC="openwrt/bin/targets/mediatek/filogic/packages"
+          R2_KMOD_DIR="stage-out/r2/${REL}/targets/mediatek/filogic/kmods/${KVER_FULL}-1-${VERMAGIC}"
+          R2_PKG_DIR="stage-out/r2/${REL}/targets/mediatek/filogic/packages"
+          mkdir -p "$R2_KMOD_DIR" "$R2_PKG_DIR"
+          for _apk in "$TARGET_PKG_SRC"/*.apk; do
+            [ -f "$_apk" ] || continue
+            case "$(basename "$_apk")" in
+              kmod-*.apk) cp -f "$_apk" "$R2_KMOD_DIR/" ;;
+              *)          cp -f "$_apk" "$R2_PKG_DIR/" ;;
+            esac
+          done
+          APK_HOST="$(pwd)/openwrt/staging_dir/host/bin/apk"
+          OWRT_ABS="$(pwd)/openwrt"
+          for _feed_dir in "$R2_KMOD_DIR" "$R2_PKG_DIR"; do
+            (
+              cd "$_feed_dir"
+              "$APK_HOST" mkndx \
+                --root "$OWRT_ABS" \
+                --keys-dir "$OWRT_ABS" \
+                --allow-untrusted \
+                --sign "$OWRT_ABS/private-key.pem" \
+                --output packages.adb \
+                *.apk
+              "$APK_HOST" adbdump --format json packages.adb | \
+                "$OWRT_ABS/scripts/make-index-json.py" -f apk -a "aarch64_cortex-a53" - > index.json
+            )
+          done
+          rm -f openwrt/private-key.pem
+
+          RAW_IB="$(find openwrt/bin/targets/mediatek/filogic -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
+          [ -n "$RAW_IB" ] || { echo "ERROR: ImageBuilder tarball missing!" >&2; exit 1; }
+          mkdir -p stage-ib stage-out/kmods-feed
+          tar --zstd -xf "$RAW_IB" -C stage-ib
+          IB_SUBDIR="$(find stage-ib -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+          cp -f "$TARGET_PKG_SRC"/*.apk "$IB_SUBDIR/packages/"
+          rm -f "$IB_SUBDIR/packages/packages.adb"
+          if [ -f "$IB_SUBDIR/repositories" ]; then
+            grep -v '/targets/mediatek/filogic/' "$IB_SUBDIR/repositories" > "$IB_SUBDIR/repositories.tmp" || true
+            mv -f "$IB_SUBDIR/repositories.tmp" "$IB_SUBDIR/repositories"
+          fi
+          if [ -f "$IB_SUBDIR/Makefile" ]; then
+            python3 -c '
+          import pathlib, sys
+          p = pathlib.Path(sys.argv[1])
+          old = "grep openwrt:abiversion | awk -F= '\''{print $$2; exit}'\''"
+          new = "grep -oE '\''openwrt:abiversion=[^[:space:]]+'\'' | head -n 1 | cut -d= -f2"
+          txt = p.read_text()
+          if old in txt:
+              p.write_text(txt.replace(old, new))
+          ' "$IB_SUBDIR/Makefile"
+          fi
+          mkdir -p "$IB_SUBDIR/keys" "$IB_SUBDIR/ark-files/etc/apk/keys"
+          cp -f openwrt/public-key.pem "$IB_SUBDIR/keys/ark-kernel.pem"
+          cp -f openwrt/public-key.pem "$IB_SUBDIR/ark-files/etc/apk/keys/ark-kernel.pem"
+          sh scripts/gen-distfeeds.sh "$IB_SUBDIR/ark-files" "$REL" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
+
+          IB_OUT="ark-imagebuilder-${REL}-mediatek-filogic.Linux-x86_64.tar.zst"
+          tar -I "zstd -T0 --long=26 -6" -cf "stage-out/${IB_OUT}" -C stage-ib "$(basename "$IB_SUBDIR")"
+          echo "ib_name=${IB_OUT}" >> "$GITHUB_OUTPUT"
+          du -sh "$R2_KMOD_DIR" "stage-out/${IB_OUT}"
+
+      - name: Sync signed 16 MB kmod feed (~43 MB) to Cloudflare R2
+        if: inputs.sync_r2 == true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: |
+          set -euo pipefail
+          REL="${{ steps.meta.outputs.release_tag_16mb }}"
+          aws s3 sync "stage-out/r2/${REL}" "s3://${R2_BUCKET}/${REL}" \
+            --endpoint-url "${R2_ENDPOINT}" --no-progress
+
+      - name: Upload 16 MB non-BTF ImageBuilder artifact for Stage-2 builds
+        uses: actions/upload-artifact@v4
+        with:
+          name: ark-imagebuilder-filogic-16mb
+          path: stage-out/${{ steps.kmeta.outputs.ib_name }}
+          retention-days: 7
+
   build-flagship-images:
-    needs: build-filogic-core
+    needs: [build-filogic-core, build-filogic-16mb-core]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -245,33 +461,43 @@ jobs:
           - profile: acer_predator-w6x-stock
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: acer_predator-w6x-ubootmod
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: glinet_gl-mt6000
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: asus_tuf-ax6000
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: xiaomi_redmi-router-ax6000-stock
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: bananapi_bpi-r3
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: glinet_gl-mt3000
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: openwrt_one
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: cudy_wr3000h-v1
             preset: router-full
             ark_flavor: full
+            flash_tier: standard
           - profile: cudy_wr3000-v1
             preset: router-lite-16mb
             ark_flavor: lite
+            flash_tier: 16mb
     steps:
       - name: Checkout ark-router-kernel
         uses: actions/checkout@v4
@@ -281,43 +507,74 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zstd file rsync python3
 
-      - name: Download custom ImageBuilder
+      - name: Download custom ImageBuilder (${{ matrix.flash_tier }})
         uses: actions/download-artifact@v4
         with:
-          name: ark-imagebuilder-filogic
+          name: ${{ matrix.flash_tier == '16mb' && 'ark-imagebuilder-filogic-16mb' || 'ark-imagebuilder-filogic' }}
           path: ib-dl
 
       - name: Build ${{ matrix.profile }} (${{ matrix.preset }}) in ~60s
         run: |
           set -euo pipefail
           source upstream.env
-          IB_TAR="ib-dl/${{ needs.build-filogic-core.outputs.ib_name }}"
-          EXTRA=""
+          source scripts/lib-build-helpers.sh
+          PROF="${{ matrix.profile }}"
+          PRESET="${{ matrix.preset }}"
+          FLAVOR="${{ matrix.ark_flavor }}"
+          if [ "${{ matrix.flash_tier }}" = "16mb" ]; then
+            IB_TAR="ib-dl/${{ needs.build-filogic-16mb-core.outputs.ib_name }}"
+          else
+            IB_TAR="ib-dl/${{ needs.build-filogic-core.outputs.ib_name }}"
+          fi
+
+          mkdir -p build/ib-work
+          tar --zstd -xf "$IB_TAR" -C build/ib-work
+          IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+
+          if ark_is_16mb_target "$PROF" "$PRESET" && ark_ib_has_btf "$IB_DIR"; then
+            echo "FATAL: Refusing to assemble 16 MB SPI-NOR profile ${PROF} (${PRESET}) with a BTF=y ImageBuilder!" >&2
+            exit 1
+          fi
+
+          PKGS=""
+          if [ "$PRESET" != "clean" ]; then
+            PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${PRESET}.pkgs" | tr '\n' ' ')"
+          fi
+
           if [ "${{ inputs.include_ark_router }}" = "true" ]; then
+            if ark_is_16mb_target "$PROF" "$PRESET" && [ "$FLAVOR" = "full" ]; then
+              FLAVOR="$(ark_select_flavor "$PROF" "$PRESET")"
+            fi
             mkdir -p ark-apk
             ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
             ARK_VER="${ARK_TAG#v}"
-            ARK_PKG="luci-app-ark-router-${{ matrix.ark_flavor }}"
-            [ "${{ matrix.ark_flavor }}" = "lite" ] && ARK_PKG="luci-app-ark-router"
+            ARK_PKG="luci-app-ark-router-${FLAVOR}"
+            [ "$FLAVOR" = "lite" ] && ARK_PKG="luci-app-ark-router"
             APK_FILE="${ARK_PKG}-${ARK_VER}.apk"
             SUM_FILE="sha256sums-v${ARK_VER}.txt"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${APK_FILE}" -o "ark-apk/${APK_FILE}"
             curl -fsSL "https://github.com/${ARK_ROUTER_REPO}/releases/download/${ARK_TAG}/${SUM_FILE}" -o "ark-apk/${SUM_FILE}"
             (cd ark-apk && grep -F "  ${APK_FILE}" "${SUM_FILE}" | sha256sum -c -)
-            # Extract ImageBuilder, drop verified versioned ARK .apk (<name>-<version>.apk) into local packages dir, and build
-            mkdir -p build/ib-work
-            tar --zstd -xf "$IB_TAR" -C build/ib-work
-            IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
             cp -f "ark-apk/${APK_FILE}" "$IB_DIR/packages/${APK_FILE}"
             rm -f "$IB_DIR/packages/packages.adb"
-            PKGS="$(grep -vE '^[[:space:]]*(#|$)' "presets/${{ matrix.preset }}.pkgs" | tr '\n' ' ') ${ARK_PKG}"
-            make -C "$IB_DIR" image PROFILE="${{ matrix.profile }}" PACKAGES="$PKGS" FILES="$IB_DIR/ark-files"
-            mkdir -p "out/${{ matrix.profile }}"
-            cp -f "$IB_DIR"/bin/targets/*/*/*"${{ matrix.profile }}"* "out/${{ matrix.profile }}/"
-          else
-            sh scripts/build-model-local.sh "$IB_TAR" "${{ matrix.profile }}" "${{ matrix.preset }}"
+            PKGS="${PKGS} ${ARK_PKG}"
           fi
-          ls -lh "out/${{ matrix.profile }}"
+
+          FILES_DIR="$IB_DIR/ark-files"
+          # Pre-bundle verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB BTF=y Filogic builds
+          if [ "${{ matrix.flash_tier }}" != "16mb" ] && ! ark_is_16mb_target "$PROF" "$PRESET" && ark_ib_has_btf "$IB_DIR"; then
+            FILES_DIR="$IB_DIR/ark-files-full"
+            ark_bundle_einat "$IB_DIR/ark-files" "$FILES_DIR" "build/cache" "$PROF" "$PRESET"
+          fi
+
+          make -C "$IB_DIR" image PROFILE="$PROF" PACKAGES="$PKGS" FILES="$FILES_DIR"
+          mkdir -p "out/${PROF}"
+          cp -f "$IB_DIR"/bin/targets/*/*/*"${PROF}"* "out/${PROF}/"
+          for _bin in "out/${PROF}"/*-sysupgrade.bin; do
+            [ -f "$_bin" ] || continue
+            ark_check_16mb_image_size "$_bin" "$PROF" "$PRESET"
+          done
+          ls -lh "out/${PROF}"
 
       - name: Upload built model image
         uses: actions/upload-artifact@v4
@@ -327,7 +584,7 @@ jobs:
           retention-days: 14
 
   publish-release:
-    needs: [build-filogic-core, build-flagship-images]
+    needs: [build-filogic-core, build-filogic-16mb-core, build-flagship-images]
     if: inputs.publish_release == true
     runs-on: ubuntu-latest
     steps:
@@ -351,4 +608,4 @@ jobs:
           sha256sum * > SHA256SUMS
           gh release create "$REL" * \
             --title "ARK Router Kernel ${REL} (OpenWrt 25.12 / Linux ${{ needs.build-filogic-core.outputs.kver_full }})" \
-            --notes "Unified \`mediatek/filogic\` ARK Custom Kernel (\`vermagic: ${{ needs.build-filogic-core.outputs.vermagic }}\`) with \`701-03\` (\`cake_mq\`), SFO post-IFB (\`999-714..717\`, OFF by default via \`module_param\`), \`625-v7.4-pppoe\`, \`990-11/12/13\`, \`999-9915\`, and \`/sys/kernel/ark_caps\`."
+            --notes "Unified \`mediatek/filogic\` ARK Custom Kernel: \`>= 32 MB\` BTF=y + \`einat\` v0.2.0 (\`vermagic: ${{ needs.build-filogic-core.outputs.vermagic }}\`) and \`16 MB SPI-NOR\` BTF=n (\`vermagic: ${{ needs.build-filogic-16mb-core.outputs.vermagic }}\`) with \`701-03\` (\`cake_mq\`), SFO post-IFB (\`999-714..717\`, OFF by default via \`module_param\`), \`625-v7.4-pppoe\`, \`990-11/12/13/14/19\`, \`999-9915\`, and \`/sys/kernel/ark_caps\` (\`ark_rev=3\`)."

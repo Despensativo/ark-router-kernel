@@ -68,6 +68,7 @@ jobs:
         id: cfg
         run: |
           set -euo pipefail
+          source scripts/lib-build-helpers.sh
           PROF="${{ inputs.model_profile }}"
           if [ "$PROF" = "custom" ]; then
             PROF="${{ inputs.custom_profile }}"
@@ -85,8 +86,18 @@ jobs:
               exit 2
               ;;
           esac
+          PRESET="${{ inputs.pkg_preset }}"
+          IS_16MB=0
+          if ark_is_16mb_target "$PROF" "$PRESET"; then
+            IS_16MB=1
+          fi
+          if [ "$IS_16MB" = "1" ] && [ "$PRESET" = "router-full" ]; then
+            echo "ERROR: Profile '${PROF}' is a 16 MB SPI-NOR target and cannot use preset 'router-full'. Pick 'router-lite-16mb' or 'clean'." >&2
+            exit 2
+          fi
           echo "profile=${PROF}" >> "$GITHUB_OUTPUT"
           echo "extra=${EXTRA}" >> "$GITHUB_OUTPUT"
+          echo "is_16mb=${IS_16MB}" >> "$GITHUB_OUTPUT"
 
       - name: Install ImageBuilder prerequisites
         run: |
@@ -94,30 +105,62 @@ jobs:
           sudo apt-get install -y zstd file rsync python3
 
       - name: Download prebuilt ARK Custom ImageBuilder (~564 MB)
+        id: dl
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p ib-dl
-          if [ "${{ inputs.release_tag }}" = "latest" ]; then
-            gh release download --pattern '*imagebuilder*.tar.zst' --dir ib-dl
+          REL_TAG="${{ inputs.release_tag }}"
+          IS_16MB="${{ steps.cfg.outputs.is_16mb }}"
+          if [ "$REL_TAG" = "latest" ]; then
+            ASSETS="$(gh release view --json assets -q '.assets[].name')"
           else
-            gh release download "${{ inputs.release_tag }}" --pattern '*imagebuilder*.tar.zst' --dir ib-dl
+            ASSETS="$(gh release view "$REL_TAG" --json assets -q '.assets[].name')"
           fi
+          ASSET_NAME=""
+          if [ "$IS_16MB" = "1" ]; then
+            ASSET_NAME="$(printf '%s\n' "$ASSETS" | grep -E 'imagebuilder.*16mb.*\.tar\.zst$' | head -n 1 || true)"
+            [ -n "$ASSET_NAME" ] || ASSET_NAME="$(printf '%s\n' "$ASSETS" | grep -E 'imagebuilder.*wr3000.*\.tar\.zst$' | head -n 1 || true)"
+            if [ -z "$ASSET_NAME" ]; then
+              echo "ERROR: No non-BTF 16 MB SPI-NOR ImageBuilder (*16mb* or *wr3000*) found in release '${REL_TAG}'. Refusing to fall back to BTF=y ImageBuilder!" >&2
+              exit 1
+            fi
+          else
+            ASSET_NAME="$(printf '%s\n' "$ASSETS" | grep -E 'imagebuilder.*\.tar\.zst$' | grep -Ev '16mb|wr3000' | head -n 1 || true)"
+            if [ -z "$ASSET_NAME" ]; then
+              echo "ERROR: No standard (>= 32 MB, BTF=y) ImageBuilder found in release '${REL_TAG}'." >&2
+              exit 1
+            fi
+          fi
+          echo "[INFO] Downloading matched ImageBuilder asset: ${ASSET_NAME} (is_16mb=${IS_16MB})"
+          if [ "$REL_TAG" = "latest" ]; then
+            gh release download --pattern "$ASSET_NAME" --dir ib-dl
+          else
+            gh release download "$REL_TAG" --pattern "$ASSET_NAME" --dir ib-dl
+          fi
+          echo "ib_tar=ib-dl/${ASSET_NAME}" >> "$GITHUB_OUTPUT"
           ls -lh ib-dl
 
       - name: Assemble ready-to-flash image for ${{ steps.cfg.outputs.profile }} (~60s)
         run: |
           set -euo pipefail
           source upstream.env
-          IB_TAR="$(find ib-dl -maxdepth 1 -name '*imagebuilder*.tar.zst' | head -n 1)"
+          source scripts/lib-build-helpers.sh
+          IB_TAR="${{ steps.dl.outputs.ib_tar }}"
           PROF="${{ steps.cfg.outputs.profile }}"
           PRESET="${{ inputs.pkg_preset }}"
           EXTRA="${{ steps.cfg.outputs.extra }}"
+          IS_16MB="${{ steps.cfg.outputs.is_16mb }}"
 
           mkdir -p build/ib-work
           tar --zstd -xf "$IB_TAR" -C build/ib-work
           IB_DIR="$(find build/ib-work -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+
+          if [ "$IS_16MB" = "1" ] && ark_ib_has_btf "$IB_DIR"; then
+            echo "FATAL: Downloaded ImageBuilder (${IB_TAR}) has CONFIG_KERNEL_DEBUG_INFO_BTF=y; refusing to build 16 MB SPI-NOR target ${PROF} (${PRESET})." >&2
+            exit 1
+          fi
 
           PKGS=""
           if [ "$PRESET" != "clean" ]; then
@@ -125,8 +168,7 @@ jobs:
           fi
 
           if [ "${{ inputs.include_ark_router }}" = "true" ]; then
-            FLAVOR="full"
-            [ "$PRESET" = "router-lite-16mb" ] && FLAVOR="lite"
+            FLAVOR="$(ark_select_flavor "$PROF" "$PRESET")"
             mkdir -p ark-apk
             ARK_TAG="$(curl -fsSL "https://api.github.com/repos/${ARK_ROUTER_REPO}/releases/latest" | python3 -c 'import sys,json; print(json.load(sys.stdin)["tag_name"])')"
             ARK_VER="${ARK_TAG#v}"
@@ -143,15 +185,26 @@ jobs:
           fi
           [ -n "$EXTRA" ] && PKGS="${PKGS} ${EXTRA}"
 
+          FILES_DIR=""
+          [ -d "$IB_DIR/ark-files" ] && FILES_DIR="$IB_DIR/ark-files"
+          # Pre-bundle verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB BTF=y Filogic builds
+          if [ "$IS_16MB" != "1" ] && ark_ib_has_btf "$IB_DIR"; then
+            FILES_DIR="$IB_DIR/ark-files-full"
+            ark_bundle_einat "$IB_DIR/ark-files" "$FILES_DIR" "build/cache" "$PROF" "$PRESET"
+          fi
           FILES_OPT=""
-          [ -d "$IB_DIR/ark-files" ] && FILES_OPT="FILES=$IB_DIR/ark-files"
+          [ -n "$FILES_DIR" ] && FILES_OPT="FILES=$FILES_DIR"
 
           # shellcheck disable=SC2086
           make -C "$IB_DIR" image PROFILE="$PROF" PACKAGES="$PKGS" $FILES_OPT
 
           mkdir -p "out/${PROF}"
           cp -f "$IB_DIR"/bin/targets/*/*/*"${PROF}"* "out/${PROF}/"
-          (cd "out/${PROF}" && sha256sum * > SHA256SUMS)
+          for _bin in "out/${PROF}"/*-sysupgrade.bin; do
+            [ -f "$_bin" ] || continue
+            ark_check_16mb_image_size "$_bin" "$PROF" "$PRESET"
+          done
+          (cd "out/${PROF}" && rm -f SHA256SUMS && sha256sum * > SHA256SUMS)
           ls -lh "out/${PROF}"
 
       - name: Upload ready-to-flash firmware artifact

@@ -4,8 +4,10 @@ luci-ssl
 ca-bundle
 curl
 sqm-scripts
+kmod-sched
 kmod-sched-cake
 kmod-sched-bpf
+kmod-sched-act-police
 kmod-ifb
 kmod-sched-ctinfo
 kmod-nft-offload
