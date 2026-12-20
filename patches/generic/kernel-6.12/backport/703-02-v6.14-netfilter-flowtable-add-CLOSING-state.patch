@@ -144,7 +144,7 @@ Signed-off-by: Pablo Neira Ayuso <pablo@netfilter.org>
 -		WRITE_ONCE(ct->timeout, nfct_time_stamp + timeout);
 +	if (closing ||
 +	    nf_flow_timeout_delta(READ_ONCE(ct->timeout)) > (__s32)timeout)
-+		nf_ct_refresh(ct, NULL, timeout);
++		nf_ct_refresh(ct, timeout);
  }
  
  static void flow_offload_route_release(struct flow_offload *flow)
@@ -169,12 +169,12 @@ Signed-off-by: Pablo Neira Ayuso <pablo@netfilter.org>
  static void flow_offload_del(struct nf_flowtable *flow_table,
  			     struct flow_offload *flow)
  {
-@@ -391,7 +421,7 @@ void flow_offload_teardown(struct flow_o
+@@ -391,7 +421,7 @@ void flow_offload_teardown(struct flow_offload *flow)
  {
  	clear_bit(IPS_OFFLOAD_BIT, &flow->ct->status);
- 	set_bit(NF_FLOW_TEARDOWN, &flow->flags);
--	flow_offload_fixup_ct(flow->ct);
-+	flow_offload_fixup_ct(flow);
+ 	if (!test_and_set_bit(NF_FLOW_TEARDOWN, &flow->flags))
+-		flow_offload_fixup_ct(flow->ct);
++		flow_offload_fixup_ct(flow);
  }
  EXPORT_SYMBOL_GPL(flow_offload_teardown);
  

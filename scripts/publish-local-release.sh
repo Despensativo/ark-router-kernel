@@ -255,14 +255,35 @@ for _f in "$OUT_DIR/release"/*-sysupgrade.bin; do [ -f "$_f" ] && { _rel_bin="$(
 for _f in "$OUT_DIR/release"/*.manifest; do [ -f "$_f" ] && { _rel_man="$(basename "$_f")"; break; }; done
 _rel_bin_mb="$(awk -v s="$(wc -c < "$OUT_DIR/release/$_rel_bin" | tr -d ' ')" 'BEGIN{printf "%.1f MB", s/1048576}')"
 
+_rel_notes_highlights=""
+if [ "${ARK_KERNEL_REV}" = "ark4" ]; then
+	case "$REL_TAG" in
+		*wr3000*)
+			_rel_notes_highlights="### Highlights (\`ark4\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`16 MB SPI-NOR\`, \`BTF=n\`)
+- **Rebased cleanly onto OpenWrt \`v25.12.7\` (\`9b2171e9\`) / Linux \`6.12.122\`**; retired **5** upstreamed patches (\`625-v7.4-pppoe\`, \`001-sysupgrade\`, \`995-01..03\`).
+- **3 new surgical fixes**: \`650-v7.2\` (PPPoE GRO+GSO), \`995-05\` (\`738-v7.5\` \`mtk_wed\` double-free fix), \`999-729\` (detached fraglist \`truesize\` reclaim, \`MilkFlint 1.0.0b9\` \`skbuff.c\` hunk preserving \`CVE-2026-22979\`); \`703-02\` rebased for 2-arg \`nf_ct_refresh(ct, timeout)\`.
+- **Validated live on \`Cudy WR3000 v1\` (\`MT7981B\`, \`BTF=n\`)**: reboot \`84s\`, \`215/215\` AP packages (\`wpad-mbedtls\`), \`/overlay 2.4 MB\` free (\`10%\` used), \`wed_enable=N\`, \`bridger\` + \`usteer\` + \`802.11r FT\` roaming verified live, \`0\` kernel errors.
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=4\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\` (no \`btf=1\` on 16 MB SPI-NOR)."
+			;;
+		*)
+			_rel_notes_highlights="### Highlights (\`ark4\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`BTF=y\` + \`einat v0.2.0\`)
+- **Rebased cleanly onto OpenWrt \`v25.12.7\` (\`9b2171e9\`) / Linux \`6.12.122\`**; retired **5** upstreamed patches (\`625-v7.4-pppoe\`, \`001-sysupgrade\`, \`995-01..03\`).
+- **3 new surgical fixes**: \`650-v7.2\` (PPPoE GRO+GSO), \`995-05\` (\`738-v7.5\` \`mtk_wed\` double-free fix), \`999-729\` (detached fraglist \`truesize\` reclaim, \`MilkFlint 1.0.0b9\` \`skbuff.c\` hunk preserving \`CVE-2026-22979\`); \`703-02\` rebased for 2-arg \`nf_ct_refresh(ct, timeout)\`.
+- **Kernel BTF (\`/sys/kernel/btf/vmlinux\`) + \`/usr/bin/einat\` v0.2.0 bundled in ROM** (\`>= 32 MB\` flash): RFC 4787 Full Cone NAT (NAT 1 / Open) via eBPF TCX while preserving **post-IFB SFO + SQM \`cake\`/\`cake_mq\`**.
+- **Validated live on \`Acer Predator Connect W6x\`**: \`Waveform A+\` **\`699.5 / 626.6 Mbps\`** (\`DL +0 / UL +0 ms\`, jitter \`1 ms\`, test \`3781158b\`); monitored stress suite \`0%\` loss (\`UL 650.2 Mbps / 4.58 ms\`, \`Bidir UL 645.1 Mbps / 4.25 ms\`, \`100/100\` TCP/TLS churn in \`1.29s\`, \`54.3 °C\` peak, \`0\` kernel errors).
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=4\`, \`btf=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\`."
+			;;
+	esac
+else
+	_rel_notes_highlights="### Highlights (\`${ARK_KERNEL_REV}\`)
+- OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\` (\`vermagic: ${VERMAGIC}\`)."
+fi
+
 NOTES="## ARK Router Kernel \`v${REL_TAG}\` (OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\`)
 
 Built & verified locally offline (\`vermagic: ${VERMAGIC}\`, signed kmod feed: \`${FEED_BASE}/${REL_TAG}/\` with \`${KMOD_COUNT}\` kmods + official OpenWrt \`${OPENWRT_RELEASE}\` userspace CDN).
 
-### Highlights (\`ark3\` — BTF + Full Cone NAT 1 eBPF)
-- **Kernel BTF (\`/sys/kernel/btf/vmlinux\`) + \`/usr/bin/einat\` v0.2.0 bundled in ROM** (for routers with \`>= 32 MB\` flash): unlocks real **RFC 4787 Full Cone NAT (NAT 1 / Open)** via eBPF TCX managed by \`luci-app-ark-router >= v2.2.47\` while preserving **post-IFB SFO + SQM \`cake\`/\`cake_mq\`** with zero throughput loss.
-- **Live Hardware Benchmark (\`Acer Predator Connect W6x\` on PPPoE 700 Mbps)**: \`5/5\` RFC 5780 STUN \`Full Cone (NAT 1 / Open)\`, \`704.0 / 631.8 Mbps\` Wi-Fi 5 GHz (\`Waveform A+\`, \`+1/+1 ms\`, ch 44 \`HE160\`), \`682.3 / 621.4 Mbps\` wired (\`networkQuality High 31 ms\`).
-- **Sysfs capability export**: \`/sys/kernel/ark_caps\` now reports \`ark_rev=3\` and \`btf=1\` for fail-closed UI/CLI detection. *(16 MB SPI-NOR boards such as Cudy WR3000 v1 remain on \`BTF=n\`.)*
+${_rel_notes_highlights}
 
 ### Which File Should I Download? / Qual Arquivo Baixar?
 | File | Size | Who Needs It |
@@ -278,9 +299,10 @@ wget -qO- ${FEED_BASE}/check.sh | sh
 \`\`\`
 Checks exact \`board_name\` (\`-stock\` vs \`-ubootmod\` anti-brick guard), OpenWrt release, free \`/tmp\` & \`/overlay\`, TLS to the signed kmod feed, and audits **every \`kmod-*\` currently installed on your router** against this release's \`kmods-list.txt\`.
 
-### 2. Included Patches (26 surgical patches — 16 generic + 10 Filogic)
-- **Generic (all OpenWrt 25.12 targets)**: \`cake_mq\` on \`ifb*\` (\`701-03..07\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`, \`703-01/02\`), PPPoE RCU (\`625\`), DSA NAPI (\`999-723\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`), \`apk\` conffiles preservation (\`001\`).
-- **Filogic-only**: \`-mtune=cortex-a53\`, \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, kept at \`0\` for best throughput/CPU), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-01..04\`).
+### 2. Included Patches (24 surgical patches — 16 generic + 8 Filogic)
+- **Generic (all OpenWrt 25.12 targets)**: PPPoE GRO+GSO (\`650-v7.2\`), \`cake_mq\` on \`ifb*\` (\`701-03..07\`), flowtable \`MAXACK\`/\`CLOSING\` (\`703-01/02\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`), DSA NAPI (\`999-723\`), fraglist \`truesize\` reclaim (\`999-729\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`).
+- **Filogic-only**: \`-mtune=cortex-a53\`, \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, kept at \`0\`), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-04\`, \`995-05\` / \`738-v7.5\`).
+- **Retired in \`ark4\` (merged upstream in \`v25.12.7\` / \`6.12.122\`)**: \`625-v7.4-pppoe\`, \`001-sysupgrade\`, \`995-01..03\`.
 
 ### 3. Missing a \`kmod-*\` or Different Router?
 Linux enforces strict \`vermagic\` matching — any extra \`kmod-*\` not in \`kmods-list.txt\` must be compiled from this repo with the exact same \`upstream.env\` and patch queue. See [\`docs/08-portar-outros-dispositivos.md\`](https://github.com/Despensativo/ark-router-kernel/blob/main/docs/08-portar-outros-dispositivos.md) or [\`AGENTS.md\`](https://github.com/Despensativo/ark-router-kernel/blob/main/AGENTS.md).

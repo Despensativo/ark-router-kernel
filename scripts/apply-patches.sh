@@ -47,6 +47,17 @@ copy_patch_dir() {
 }
 
 # 1. Generic kernel & wireless backports patches (arch-independent)
+# When installing upstream 650-v7.2 (PPPoE GRO+GSO), drop legacy pending GRO-only 650 so they never double-apply.
+if [ -f "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/backport/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch" ] \
+	&& [ -f "$OWRT_DIR/target/linux/generic/pending-${LINUX_PATCHVER}/650-net-pppoe-implement-GRO-support.patch" ] \
+	&& [ ! -f "$OWRT_DIR/target/linux/generic/backport-${LINUX_PATCHVER}/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch" ]; then
+	if [ "$DRY_RUN" = "1" ]; then
+		echo "[DRY-RUN] Would drop superseded pending-${LINUX_PATCHVER}/650-net-pppoe-implement-GRO-support.patch"
+	else
+		rm -f "$OWRT_DIR/target/linux/generic/pending-${LINUX_PATCHVER}/650-net-pppoe-implement-GRO-support.patch"
+		echo "[OK] Dropped superseded pending-${LINUX_PATCHVER}/650-net-pppoe-implement-GRO-support.patch"
+	fi
+fi
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/backport" "$OWRT_DIR/target/linux/generic/backport-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/hack" "$OWRT_DIR/target/linux/generic/hack-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/mac80211/subsys" "$OWRT_DIR/package/kernel/mac80211/patches/subsys"

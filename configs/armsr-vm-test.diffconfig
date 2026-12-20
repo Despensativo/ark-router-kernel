@@ -1,6 +1,6 @@
 # Fast QEMU ARM64 (armsr/armv8) VM validation config for ARK Router Kernel generic patches
-# Tests Linux 6.12.112 + 701-03 (cake_mq) + 999-714..717 (SFO post-IFB) + 625-v7.4-pppoe +
-# 999-999-ark-kernel-caps-sysfs + 001-sysupgrade live in qemu-system-aarch64 -M virt -accel hvf.
+# Tests Linux 6.12.122 + 650-v7.2 (PPPoE GRO/GSO) + 701-03..07 (cake_mq) + 703-01..02 (flowtable CLOSING) +
+# 999-714..717 (SFO post-IFB) + 999-999-ark-kernel-caps-sysfs (ark_rev=4) live in qemu-system-aarch64 -M virt -accel hvf.
 
 CONFIG_TARGET_armsr=y
 CONFIG_TARGET_armsr_armv8=y

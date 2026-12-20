@@ -6,13 +6,13 @@
 
 # ARK Router Kernel
 
-**Constructor quirúrgico de kernel OpenWrt `25.12.6` (Linux `6.12.112`) para romper el cuello de botella de PPPoE + SQM manteniendo cola justa y latencia A+**
+**Constructor quirúrgico de kernel OpenWrt `25.12.7` (Linux `6.12.122`) para romper el cuello de botella de PPPoE + SQM manteniendo cola justa y latencia A+**
 
 [Português](README.md) | [English](README.en.md) | **Español**
 
-[![OpenWrt 25.12.6](https://img.shields.io/badge/OpenWrt-v25.12.6-00B5E2?style=flat-square)](upstream.env)
-[![Linux 6.12.112](https://img.shields.io/badge/Linux-6.12.112--ark2-222222?style=flat-square)](docs/02-patches-cirurgicos.md)
-[![Patches 26](https://img.shields.io/badge/Patches-16_Universal_%2B_10_Filogic-16A34A?style=flat-square)](docs/02-patches-cirurgicos.md)
+[![OpenWrt 25.12.7](https://img.shields.io/badge/OpenWrt-v25.12.7-00B5E2?style=flat-square)](upstream.env)
+[![Linux 6.12.122](https://img.shields.io/badge/Linux-6.12.122--ark4-222222?style=flat-square)](docs/02-patches-cirurgicos.md)
+[![Patches 24](https://img.shields.io/badge/Patches-16_Universal_%2B_8_Filogic-16A34A?style=flat-square)](docs/02-patches-cirurgicos.md)
 [![License GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-16A34A?style=flat-square)](LICENSE)
 [![AI Ready](https://img.shields.io/badge/AI_Porting_Spec-AGENTS.md-7C3AED?style=flat-square)](AGENTS.md)
 [![Signed Feed](https://img.shields.io/badge/APK_Kmods-GitHub_Pages_ECDSA-2563EB?style=flat-square)](https://despensativo.github.io/ark-router-kernel/)
@@ -23,15 +23,15 @@
 
 ## Descarga Directa y Pre-Chequeo Rápido (Validado en Hardware Real)
 
-> **Paso 0 — Ejecuta este pre-chequeo anti-brick por SSH en tu router ANTES de descargar (100% solo lectura)** — o usa directamente la **Central del Kernel ARK** en [`luci-app-ark-router v2.2.44+`](https://github.com/Despensativo/ark-router) (bloqueo anti-brick + doble confirmación de 3s):
+> **Paso 0 — Ejecuta este pre-chequeo anti-brick por SSH en tu router ANTES de descargar (100% solo lectura)** — o usa directamente la **Central del Kernel ARK** en [`luci-app-ark-router v2.2.48+`](https://github.com/Despensativo/ark-router) (bloqueo anti-brick + doble confirmación de 3s):
 > ```sh
 > wget -qO- https://despensativo.github.io/ark-router-kernel/check.sh | sh
 > ```
 
 | Archivo | Tamaño | Quién debe descargarlo | Enlace Directo |
 | :--- | :---: | :--- | :--- |
-| **Firmware `.bin` — Acer Predator Connect W6x (layout `stock`)** | `29 MB` | **Usuarios finales** (W6x ya con OpenWrt; incluye `luci-app-ark-router-full` + feed nativo GitHub Pages) | **[Descargar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-w6x-complete/SHA256SUMS) |
-| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, dual AP/Principal)** | `12,8 MB` | **Usuarios finales** (WR3000 v1 ya con OpenWrt; incluye `luci-app-ark-router` + SQM/DoH/usteer/WED + `2,1 MB` libres `/overlay`) | **[Descargar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.6-ark2-wr3000/SHA256SUMS) |
+| **Firmware `.bin` — Acer Predator Connect W6x (layout `stock`)** | `30,7 MB` | **Usuarios finales** (W6x ya con OpenWrt; `BTF=y` + `einat v0.2.0` + `luci-app-ark-router-full` + feed nativo GitHub Pages) | **[Descargar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-w6x-complete/SHA256SUMS) |
+| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, `BTF=n`, dual AP/Principal)** | `13,0 MB` | **Usuarios finales** (WR3000 v1 ya con OpenWrt; incluye `luci-app-ark-router` + SQM/DoH/usteer/WED + `2,4 MB` libres `/overlay` en modo AP) | **[Descargar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-wr3000/SHA256SUMS) |
 | **ImageBuilder `.tar.zst`** | `~100 MB` | **Solo desarrolladores** (ensamblar otros perfiles/presets en ~60 s) | [Releases](https://github.com/Despensativo/ark-router-kernel/releases) |
 | **Portal y Feed Nativo de `kmods`** | En línea | `catalog.txt`, `kmods-list.txt`, `check.sh` e índice ECDSA para `apk update` | [despensativo.github.io/ark-router-kernel](https://despensativo.github.io/ark-router-kernel/) |
 

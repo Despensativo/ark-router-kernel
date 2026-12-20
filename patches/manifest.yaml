@@ -2,21 +2,22 @@
 # Every non-stock C/shell line lives here with explicit upstream provenance and retirement criteria.
 upstream:
   branch: openwrt-25.12
-  tag: v25.12.6
-  sha: 64900e756efa667774214f9c6b17c113222e01f7
-  linux_version: 6.12.112
+  tag: v25.12.7
+  sha: 9b2171e9c4934faed2e074f9075c26686b55b505
+  linux_version: 6.12.122
 
 patches:
   # --- Generic Core (arch-independent: mediatek/filogic, qualcommax/ipq807x, x86/64, rockchip/armv8) ---
-  - id: 625-pppoe-rcu
+  # Note: 625-v7.4-pppoe (PR #26994) and 001-sysupgrade (PR #26979) were retired in ark4 — both merged in OpenWrt v25.12.7.
+  - id: 650-pppoe-gro-gso
     scope: generic
     kind: kernel-backport
-    src: patches/generic/kernel-6.12/backport/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
-    dest: target/linux/generic/backport-6.12/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
-    origin: openwrt/openwrt PR #26994 (commit b945499b / Linux e7b01bc0202a)
+    src: patches/generic/kernel-6.12/backport/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch
+    dest: target/linux/generic/backport-6.12/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch
+    origin: Linux upstream v7.2 55a5d8fca836 (Felix Fietkau / Qingfang Deng / Paolo Abeni; supersedes pending-6.12/650 GRO-only)
     retire_when:
-      file_exists_in_upstream: target/linux/generic/backport-6.12/625-v7.4-pppoe-wait-for-rcu-readers-before-reusing-a-socket.patch
-      expected_release: v25.12.7
+      file_exists_in_upstream: target/linux/generic/backport-6.12/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch
+      expected_release: 26.x-or-6.18
 
   - id: 701-03-cake-mq
     scope: generic
@@ -139,6 +140,15 @@ patches:
     retire_when:
       expected_release: upstream-sfo-ifb
 
+  - id: 999-729-fraglist-truesize
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/999-729-net-skbuff-reclaim-detached-fraglist-truesize.patch
+    dest: target/linux/generic/hack-6.12/999-729-net-skbuff-reclaim-detached-fraglist-truesize.patch
+    origin: OddBlueDog/openwrt@014f4df1a10d (milkflint-1.0.0b9 729; skbuff.c hunk only, exact unowned check preserving CVE-2026-22979)
+    retire_when:
+      expected_release: upstream-net
+
   - id: 999-999-ark-caps-sysfs
     scope: generic
     kind: kernel-hack
@@ -147,18 +157,6 @@ patches:
     origin: ARK Router (read-only /sys/kernel/ark_caps fail-closed runtime capability contract)
     retire_when:
       expected_release: never
-
-  - id: 001-sysupgrade-apk-conffiles
-    scope: generic
-    kind: openwrt-tree
-    src: patches/generic/base-files/001-sysupgrade-keep-changed-apk-conffiles.patch
-    dest: .
-    origin: openwrt/openwrt PR #26979 (commit 0b9f1047)
-    retire_when:
-      grep_in_upstream:
-        file: package/base-files/files/sbin/sysupgrade
-        pattern: "apk audit"
-      expected_release: v25.12.7
 
   # --- Filogic Safe Add-On (verified safe on MT7981B, MT7986A/B, MT7987A, MT7988A; 990-01..06 RSS intentionally deferred) ---
   - id: 990-11-mtk-netsys-v1
@@ -215,33 +213,7 @@ patches:
     retire_when:
       expected_release: upstream-mtk
 
-  - id: 995-01-mtk-wed-wdma-resv
-    scope: target-filogic
-    kind: target-kernel
-    src: patches/target-filogic/kernel-6.12/995-01-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
-    dest: target/linux/mediatek/patches-6.12/995-01-net-ethernet-mtk_wed-increase-WED-v2-WDMA-RESV_BUFF-.patch
-    origin: Linux upstream c0ef04232f9f (Shiji Yang)
-    retire_when:
-      expected_release: v25.12.7
-
-  - id: 995-02-mtk-wed-rx-reset
-    scope: target-filogic
-    kind: target-kernel
-    src: patches/target-filogic/kernel-6.12/995-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
-    dest: target/linux/mediatek/patches-6.12/995-02-net-ethernet-mtk_wed-fix-reset-condition-for-rx-wdma.patch
-    origin: Linux upstream 7180a42d8e61 (Zhi-Jun You)
-    retire_when:
-      expected_release: v25.12.7
-
-  - id: 995-03-mtk-wed-detach-rings
-    scope: target-filogic
-    kind: target-kernel
-    src: patches/target-filogic/kernel-6.12/995-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
-    dest: target/linux/mediatek/patches-6.12/995-03-net-ethernet-mtk_wed-free-up-rings-during-detach.patch
-    origin: Linux upstream 5b8d12512cbd (Zhi-Jun You)
-    retire_when:
-      expected_release: v25.12.7
-
+  # Note: 995-01..03 (WDMA RESV_BUFF, rx_wdma reset, detach rings) were retired in ark4 — already merged in Linux 6.12.122 (OpenWrt v25.12.7).
   - id: 995-04-mtk-wed-dma-unmap-size
     scope: target-filogic
     kind: target-kernel
@@ -249,4 +221,13 @@ patches:
     dest: target/linux/mediatek/patches-6.12/995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch
     origin: Linux upstream ff5a2a7acec1 (Thomas Fourier)
     retire_when:
-      expected_release: v25.12.7
+      expected_release: v25.12.7-or-26.x
+
+  - id: 995-05-mtk-wed-double-free
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch
+    dest: target/linux/mediatek/patches-6.12/995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch
+    origin: Linux upstream v7.5 5d669861e77e (Zhi-Jun You; Reviewed-by Lorenzo Bianconi)
+    retire_when:
+      expected_release: 26.x-or-7.5
