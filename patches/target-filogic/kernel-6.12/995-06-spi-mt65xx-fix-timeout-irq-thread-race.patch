@@ -1,0 +1,142 @@
+From: ARK Router <dev@ark-router.local>
+Subject: [PATCH] spi: spi-mt65xx: serialize handle_err and guard stale cur_transfer after timeout
+
+Under sustained CPU 0 saturation on MediaTek Filogic (e.g. Acer Predator
+Connect W6x running leds_ws2812b on spi1 via IRQ 118), the threaded IRQ
+handler mtk_spi_interrupt_thread() can be starved past the SPI core's
+transfer timeout (-ETIMEDOUT). Because spi-mt65xx never registers
+host->handle_err, never clears mdata->cur_transfer on completion or error,
+and never checks mdata->cur_transfer for NULL before dereferencing it, the
+delayed IRQ thread reads a stale/reused spi_transfer pointer after the
+caller returns, hitting a wild write in ioread32_rep() (observed live on
+Linux 6.12.122 at mtk_spi_interrupt_thread+0x6c, VA 0x1c).
+
+Fix the race permanently:
+- Store the IRQ number in struct mtk_spi before requesting the threaded IRQ.
+- Implement mtk_spi_handle_err(): disable_irq() to synchronize and block
+  both hardirq and threaded handlers (safe in sleepable SPI pump context,
+  dedicated IRQF_ONESHOT IRQ), clear cur_transfer/sgl/len, reset the
+  controller, clear any latched status read, and re-enable the IRQ.
+- Clear cur_transfer via WRITE_ONCE() before spi_finalize_current_transfer()
+  on both PIO and DMA completion paths.
+- Guard mtk_spi_interrupt() and mtk_spi_interrupt_thread() against NULL
+  cur_transfer via READ_ONCE().
+
+Signed-off-by: ARK Router <dev@ark-router.local>
+---
+ drivers/spi/spi-mt65xx.c | 49 ++++++++++++++++++++++++++++++++++++----
+ 1 file changed, 45 insertions(+), 4 deletions(-)
+
+--- a/drivers/spi/spi-mt65xx.c
++++ b/drivers/spi/spi-mt65xx.c
+@@ -154,6 +154,7 @@
+  * @rx_dma:		DMA start for SPI-MEM RX
+  */
+ struct mtk_spi {
++	int irq;
+ 	void __iomem *base;
+ 	u32 state;
+ 	int pad_num;
+@@ -620,7 +621,7 @@ static int mtk_spi_fifo_transfer(struct
+ 	u32 reg_val;
+ 	struct mtk_spi *mdata = spi_controller_get_devdata(host);
+ 
+-	mdata->cur_transfer = xfer;
++	WRITE_ONCE(mdata->cur_transfer, xfer);
+ 	mdata->xfer_len = min(MTK_SPI_MAX_FIFO_SIZE, xfer->len);
+ 	mdata->num_xfered = 0;
+ 	mtk_spi_prepare_transfer(host, xfer->speed_hz);
+@@ -653,7 +654,7 @@ static int mtk_spi_dma_transfer(struct s
+ 	mdata->rx_sgl = NULL;
+ 	mdata->tx_sgl_len = 0;
+ 	mdata->rx_sgl_len = 0;
+-	mdata->cur_transfer = xfer;
++	WRITE_ONCE(mdata->cur_transfer, xfer);
+ 	mdata->num_xfered = 0;
+ 
+ 	mtk_spi_prepare_transfer(host, xfer->speed_hz);
+@@ -731,12 +732,41 @@ static int mtk_spi_setup(struct spi_devi
+ 	return 0;
+ }
+ 
++static void mtk_spi_handle_err(struct spi_controller *host,
++			       struct spi_message *msg)
++{
++	struct mtk_spi *mdata = spi_controller_get_devdata(host);
++
++	/* Serialize with both hardirq and threaded handler before msg/xfer
++	 * memory can be reclaimed by the timed-out caller.
++	 */
++	disable_irq(mdata->irq);
++
++	WRITE_ONCE(mdata->cur_transfer, NULL);
++	mdata->tx_sgl = NULL;
++	mdata->rx_sgl = NULL;
++	mdata->tx_sgl_len = 0;
++	mdata->rx_sgl_len = 0;
++	mdata->xfer_len = 0;
++	mdata->num_xfered = 0;
++
++	mtk_spi_reset(mdata);
++	/* Clear any latched interrupt status before re-enabling the line. */
++	(void)readl(mdata->base + SPI_STATUS0_REG);
++	mdata->state = MTK_SPI_IDLE;
++
++	enable_irq(mdata->irq);
++}
++
+ static irqreturn_t mtk_spi_interrupt_thread(int irq, void *dev_id)
+ {
+ 	u32 cmd, reg_val, cnt, remainder, len;
+ 	struct spi_controller *host = dev_id;
+ 	struct mtk_spi *mdata = spi_controller_get_devdata(host);
+-	struct spi_transfer *xfer = mdata->cur_transfer;
++	struct spi_transfer *xfer = READ_ONCE(mdata->cur_transfer);
++
++	if (unlikely(!xfer))
++		return IRQ_HANDLED;
+ 
+ 	if (!host->can_dma(host, NULL, xfer)) {
+ 		if (xfer->rx_buf) {
+@@ -754,6 +784,7 @@ static irqreturn_t mtk_spi_interrupt_thr
+ 
+ 		mdata->num_xfered += mdata->xfer_len;
+ 		if (mdata->num_xfered == xfer->len) {
++			WRITE_ONCE(mdata->cur_transfer, NULL);
+ 			spi_finalize_current_transfer(host);
+ 			return IRQ_HANDLED;
+ 		}
+@@ -809,6 +840,7 @@ static irqreturn_t mtk_spi_interrupt_thr
+ 		cmd &= ~SPI_CMD_RX_DMA;
+ 		writel(cmd, mdata->base + SPI_CMD_REG);
+ 
++		WRITE_ONCE(mdata->cur_transfer, NULL);
+ 		spi_finalize_current_transfer(host);
+ 		return IRQ_HANDLED;
+ 	}
+@@ -839,6 +871,9 @@ static irqreturn_t mtk_spi_interrupt(int
+ 		return IRQ_HANDLED;
+ 	}
+ 
++	if (unlikely(!READ_ONCE(mdata->cur_transfer)))
++		return IRQ_HANDLED;
++
+ 	return IRQ_WAKE_THREAD;
+ }
+ 
+@@ -1143,6 +1178,7 @@ static int mtk_spi_probe(struct platform
+ 	host->set_cs = mtk_spi_set_cs;
+ 	host->prepare_message = mtk_spi_prepare_message;
+ 	host->transfer_one = mtk_spi_transfer_one;
++	host->handle_err = mtk_spi_handle_err;
+ 	host->can_dma = mtk_spi_can_dma;
+ 	host->setup = mtk_spi_setup;
+ 	host->set_cs_timing = mtk_spi_set_hw_cs_timing;
+@@ -1280,6 +1316,7 @@ static int mtk_spi_probe(struct platform
+ 		dev_notice(dev, "SPI dma_set_mask(%d) failed, ret:%d\n",
+ 			   addr_bits, ret);
+ 
++	mdata->irq = irq;
+ 	ret = devm_request_threaded_irq(dev, irq, mtk_spi_interrupt,
+ 					mtk_spi_interrupt_thread,
+ 					IRQF_ONESHOT, dev_name(dev), host);

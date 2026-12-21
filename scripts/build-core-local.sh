@@ -94,6 +94,7 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
 			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
+			-e ARK_KERNEL_HZ250="${ARK_KERNEL_HZ250:-1}" \
 			-e ARK_LOCAL_APK_DIR=/ark-apks \
 			-v "$REPO_DIR:/repo:ro" \
 			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
@@ -109,6 +110,7 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 			-e ARK_RELEASE_TAG="$REL_TAG" \
 			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
 			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
+			-e ARK_KERNEL_HZ250="${ARK_KERNEL_HZ250:-1}" \
 			-v "$REPO_DIR:/repo:ro" \
 			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
 			-v "$REPO_DIR/out:/out" \

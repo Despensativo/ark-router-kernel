@@ -165,7 +165,7 @@ if [ -z "$MATCH_LINE" ]; then
 	printf '\n'
 	case "$TARGET" in
 		mediatek/filogic)
-			info "Seu roteador E da familia mediatek/filogic (suporta todos os 26 patches: 16 genericos + 10 Filogic)."
+			info "Seu roteador E da familia mediatek/filogic (suporta todos os 27 patches: 17 genericos + 10 Filogic)."
 			if [ -n "${OVL_TOTAL_MB:-}" ] && [ "$OVL_TOTAL_MB" -lt 12 ] 2>/dev/null; then
 				warn "Flash reduzida detectada (/overlay=${OVL_TOTAL_MB} MB — provavel SPI 16 MB): use o preset enxuto 'router-lite-16mb'!"
 			fi
@@ -173,7 +173,7 @@ if [ -z "$MATCH_LINE" ]; then
 			printf '    Guia: https://github.com/Despensativo/ark-router-kernel/blob/main/docs/04-build-offline-e-release.md\n\n'
 			;;
 		*)
-			info "Seu target (${TARGET:-outro}) usa outra arquitetura — os 16 patches universais (generic-only) funcionam nela!"
+			info "Seu target (${TARGET:-outro}) usa outra arquitetura — os 17 patches universais (generic-only) funcionam nela!"
 			printf '  Guia passo a passo para compilar para seu dispositivo:\n'
 			printf '    https://github.com/Despensativo/ark-router-kernel/blob/main/docs/08-portar-outros-dispositivos.md\n\n'
 			;;

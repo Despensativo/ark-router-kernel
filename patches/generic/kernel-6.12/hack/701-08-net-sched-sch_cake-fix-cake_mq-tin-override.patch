@@ -1,0 +1,47 @@
+From: ARK Router <dev@ark-router.local>
+Subject: [PATCH] net/sched: sch_cake: prevent unintended skb->priority tin override on cake_mq children
+
+mq_init_common() creates each cake_mq child qdisc via qdisc_create_dflt(),
+which sets child->parent to TC_H_MAKE(TC_H_MAJ(parent->handle), ntx + 1)
+while leaving child->handle == 0. In cake_select_tin(), comparing
+TC_H_MAJ(skb->priority) == sch->handle therefore matches any packet with
+major 0 and minor 1..tin_cnt (e.g. SO_PRIORITY / TC_PRIO_*), silently
+overriding diffserv tin selection.
+
+Resolve the major handle from sch->parent when q->is_shared (cake_mq child)
+and require a non-zero major handle before matching skb->priority.
+
+Signed-off-by: ARK Router <dev@ark-router.local>
+---
+ net/sched/sch_cake.c | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -1673,7 +1673,7 @@ static struct cake_tin_data *cake_select
+ {
+ 	struct cake_sched_data *qd = qdisc_priv(sch);
+ 	struct cake_sched_config *q = qd->config;
+-	u32 tin, mark;
++	u32 tin, mark, maj;
+ 	bool wash;
+ 	u8 dscp;
+ 
+@@ -1683,6 +1683,7 @@ static struct cake_tin_data *cake_select
+ 	 */
+ 	mark = (skb->mark & q->fwmark_mask) >> q->fwmark_shft;
+ 	wash = !!(q->rate_flags & CAKE_FLAG_WASH);
++	maj = q->is_shared ? TC_H_MAJ(sch->parent) : sch->handle;
+ 	if (wash)
+ 		dscp = cake_handle_diffserv(skb, wash);
+ 
+@@ -1692,7 +1693,8 @@ static struct cake_tin_data *cake_select
+ 	else if (mark && mark <= qd->tin_cnt)
+ 		tin = qd->tin_order[mark - 1];
+ 
+-	else if (TC_H_MAJ(skb->priority) == sch->handle &&
++	else if (maj &&
++		 TC_H_MAJ(skb->priority) == maj &&
+ 		 TC_H_MIN(skb->priority) > 0 &&
+ 		 TC_H_MIN(skb->priority) <= qd->tin_cnt)
+ 		tin = qd->tin_order[TC_H_MIN(skb->priority) - 1];

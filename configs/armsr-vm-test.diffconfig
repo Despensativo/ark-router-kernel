@@ -1,6 +1,7 @@
 # Fast QEMU ARM64 (armsr/armv8) VM validation config for ARK Router Kernel generic patches
-# Tests Linux 6.12.122 + 650-v7.2 (PPPoE GRO/GSO) + 701-03..07 (cake_mq) + 703-01..02 (flowtable CLOSING) +
-# 999-714..717 (SFO post-IFB) + 999-999-ark-kernel-caps-sysfs (ark_rev=4) live in qemu-system-aarch64 -M virt -accel hvf.
+# Tests Linux 6.12.122 + 650-v7.2 (PPPoE GRO/GSO) + 701-03..08 (cake_mq + tin-override fix) + 703-01..02 (flowtable CLOSING) +
+# 999-714..717 (SFO post-IFB) + 999-999-ark-kernel-caps-sysfs (ark_rev=5) live in qemu-system-aarch64 -M virt -accel hvf.
+# Note: HZ=250 & PREEMPT_VOLUNTARY target override lives in patches/target-filogic/kconfig/ (armsr stays HZ=100/PREEMPT_NONE unless separately overridden in target/linux/armsr/armv8/config-6.12).
 
 CONFIG_TARGET_armsr=y
 CONFIG_TARGET_armsr_armv8=y

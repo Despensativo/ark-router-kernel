@@ -21,6 +21,8 @@ CONFIG_BUILDBOT=y
 # Auto-remove completed package build_dir trees (prevents 87x u-boot + 43x ATF from exhausting 60 GB disk / 4M inodes)
 CONFIG_DEVEL=y
 CONFIG_KERNEL_CFLAGS="-mtune=cortex-a53"
+# Note: HZ=250 & PREEMPT_VOLUNTARY are applied via patches/target-filogic/kconfig/001-filogic-hz250-preempt-voluntary.patch
+# (OpenWrt config/Config-kernel.in has no CONFIG_KERNEL_HZ_250 / CONFIG_KERNEL_PREEMPT_VOLUNTARY; raw symbols here are dropped by defconfig).
 CONFIG_BPF_TOOLCHAIN_HOST=y
 CONFIG_AUTOREMOVE=y
 

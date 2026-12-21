@@ -1,10 +1,10 @@
-# 02 — Catálogo dos 24 Patches Cirúrgicos (`25.12.7-ark4`)
+# 02 — Catálogo dos 27 Patches Cirúrgicos (`25.12.7-ark5`)
 
 Toda linha não-stock aplicada sobre o OpenWrt `v25.12.7` (`SHA 9b2171e9c4934faed2e074f9075c26686b55b505`, Linux **`6.12.122`**) está declarada em [`patches/manifest.yaml`](../patches/manifest.yaml) e aplicada deterministicamente por [`scripts/apply-patches.sh`](../scripts/apply-patches.sh) com verificação estrita (`git apply --check`, zero *fuzzy merge*).
 
 ---
 
-## 1. Núcleo Universal (`16` Patches — Independentes de Arquitetura)
+## 1. Núcleo Universal (`17` Patches — Independentes de Arquitetura)
 
 Aplicam-se a **qualquer alvo OpenWrt `25.12.7` / Linux `6.12`** (`mediatek/filogic`, `armsr/armv8`, `x86/64`, `qualcommax/ipq807x`, `rockchip/armv8`, `bcm27xx`, `ramips/mt7621`, etc.) usando `scripts/apply-patches.sh <openwrt_dir> generic-only`:
 
@@ -24,25 +24,28 @@ Aplicam-se a **qualquer alvo OpenWrt `25.12.7` / Linux `6.12`** (`mediatek/filog
 | **12** | [`999-717-net-ifb-hand-ingress-redirected-packets-...`](../patches/generic/kernel-6.12/hack/999-717-net-ifb-hand-ingress-redirected-packets-back-from-the-qdisc-s-dequeue.patch) | `drivers/net/ifb.c` | Entrega direta no dequeue do qdisc (`ifb.direct_xmit=1`), beneficiando `cake_mq`, `cake` e `fq_codel`. | **OFF** (`ifb.direct_xmit=0`) | Upstream SFO+IFB |
 | **13** | [`999-723-net-dsa-dsa_switch_rcv_napi-...`](../patches/generic/kernel-6.12/hack/999-723-net-dsa-dsa_switch_rcv_napi-for-a-conduit-driver-s-NAPI.patch) | `net/dsa/dsa.c`, `include/net/dsa.h` | Permite `dsa_switch_rcv_napi()` para switches DSA entregarem quadros direto no GRO da mesma passada NAPI do driver conduit. | Disponível p/ drivers DSA | Upstream DSA |
 | **14** | [`999-729-net-skbuff-reclaim-detached-fraglist-truesize.patch`](../patches/generic/kernel-6.12/hack/999-729-net-skbuff-reclaim-detached-fraglist-truesize.patch) | `net/core/skbuff.c` | `OddBlueDog/openwrt@014f4df1a10d` (`MilkFlint 1.0.0b9` `729`, hunk `skbuff.c`). Recupera `truesize` ao destacar fraglist sem dono exato, preservando `CVE-2026-22979`. | Ativo | Upstream `net` |
-| **15** | [`999-999-ark-kernel-caps-sysfs.patch`](../patches/generic/kernel-6.12/hack/999-999-ark-kernel-caps-sysfs.patch) | `kernel/ksysfs.c` | Nativo ARK Router. Expõe `/sys/kernel/ark_caps` (`0444`, `ark_rev=4`, `pppoe_gso_650=1`, `fraglist_truesize_729=1`, `mtk_wed_dfree_738=1`, `btf=1` quando `CONFIG_DEBUG_INFO_BTF=y`) com flags `mtk_*` restritas a Filogic. | Ativo (somente leitura) | Permanente |
-| **16** | [`400-wifi-mac80211-defer-ap-side-ft-key-upload.patch`](../patches/generic/mac80211/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch) | `package/kernel/mac80211/` (`net/mac80211/`) | OpenWrt PR `#23181`. Corrige falha de instalação de chave 802.11r/WPA3 (`key addition failed`) durante roaming rápido em APs `mac80211`. | Ativo | OpenWrt `26.x` |
+| **15** | [`999-999-ark-kernel-caps-sysfs.patch`](../patches/generic/kernel-6.12/hack/999-999-ark-kernel-caps-sysfs.patch) | `kernel/ksysfs.c` | Nativo ARK Router. Expõe `/sys/kernel/ark_caps` (`0444`, `ark_rev=5`, `cake_mq_tin_fix=1`, `pppoe_gso_650=1`, `fraglist_truesize_729=1`, `mtk_wed_dfree_738=1`, `spi_mt65xx_fix=1` se `CONFIG_SPI_MT65XX`, `hz_250=1` se `HZ=250`, `preempt_voluntary=1` se `CONFIG_PREEMPT_VOLUNTARY`, `btf=1` quando `CONFIG_DEBUG_INFO_BTF=y`) com flags `mtk_*` restritas a Filogic. | Ativo (somente leitura) | Permanente |
+| **16** | [`701-08-net-sched-sch_cake-fix-cake_mq-tin-override.patch`](../patches/generic/kernel-6.12/hack/701-08-net-sched-sch_cake-fix-cake_mq-tin-override.patch) | `net/sched/sch_cake.c` | Nativo ARK Router. Corrige match `TC_H_MAJ(skb->priority) == sch->handle` em filhos `cake_mq` (`sch->handle == 0`), usando `TC_H_MAJ(sch->parent)` e exigindo major não-nulo. | Ativo no `cake_mq`/`sch_cake` | Upstream `sch_cake` |
+| **17** | [`400-wifi-mac80211-defer-ap-side-ft-key-upload.patch`](../patches/generic/mac80211/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch) | `package/kernel/mac80211/` (`net/mac80211/`) | OpenWrt PR `#23181`. Corrige falha de instalação de chave 802.11r/WPA3 (`key addition failed`) durante roaming rápido em APs `mac80211`. | Ativo | OpenWrt `26.x` |
 
 ---
 
-## 2. Add-On Exclusivo MediaTek Filogic (`8` Patches + `-mtune=cortex-a53`)
+## 2. Add-On Exclusivo MediaTek Filogic (`10` Patches: `9` Kernel + `1` `config-6.12` + `-mtune=cortex-a53`)
 
 Aplicados **somente** quando `SCOPE=target-filogic` (`mediatek/filogic`: `MT7981B`, `MT7986A/B`, `MT7987A`, `MT7988A`):
 
 | # | ID / Arquivo | Arquivo Alvo | Origem & Efeito Técnico |
 | :---: | :--- | :--- | :--- |
-| **17** | [`990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-...`](../patches/target-filogic/kernel-6.12/990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-restrictio.patch) | `mtk_eth_soc.c` | Remove restrição legada de `netsys v1` na alocação de descritores. |
-| **18** | [`990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-...`](../patches/target-filogic/kernel-6.12/990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-descriptor.patch) | `mtk_eth_soc.c` | Lê apenas as 2 palavras necessárias do descritor RX em SRAM, reduzindo ciclos de barramento/CPU no RX. |
-| **19** | [`990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-...`](../patches/target-filogic/kernel-6.12/990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-buffer-of-.patch) | `mtk_eth_soc.c` | Sincroniza DMA RX apenas no comprimento útil do pacote, reduzindo invalidação de cache em `~20–35%`. |
-| **20** | [`990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch`](../patches/target-filogic/kernel-6.12/990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch) | `mtk_eth_soc.c` | Expõe `mtk_eth.rx_dim_max_us`. **Recomendação validada em A/B no W6x:** manter `rx_dim_max_us=0` (NAPI puro com `dsa_gro=1`). |
-| **21** | [`990-19-net-ethernet-mtk_eth_soc-dsa_gro-...`](../patches/target-filogic/kernel-6.12/990-19-net-ethernet-mtk_eth_soc-dsa_gro-the-switch-s-frames-into-GRO-in-one-NAPI-pass.patch) | `mtk_eth_soc.c` | Expõe `mtk_eth.dsa_gro` (`OFF` no boot; ativado pelo ARK `v2.2.42+`). Entrega quadros do switch DSA direto no GRO em 1 passada NAPI: **-81% `NET_RX` softirqs no Core 3** e **-51% no total** em 800/720 Mbps no W6x! |
-| **22** | [`995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch`](../patches/target-filogic/kernel-6.12/995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch) | `mtk_wed.c` | Upstream `ff5a2a7acec1`. Corrige tamanho passado a `dma_unmap_single()` no WED. |
-| **23** | [`995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch`](../patches/target-filogic/kernel-6.12/995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch) | `mtk_wed.c` | Backport Linux `7.5` (`5d669861e77e`, `738-v7.5`). Corrige double-free com `mtk_wed_free_ring_buffers()`. |
-| **24** | [`999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch`](../patches/target-filogic/kernel-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch) | `mtk_eth_soc.c` | Espalha TX de WAN não-DSA em **4 filas QDMA dedicadas** sem colidir com filas DSA. |
+| **18** | [`990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-...`](../patches/target-filogic/kernel-6.12/990-11-net-ethernet-mtk_eth_soc-remove-netsys-v1-restrictio.patch) | `mtk_eth_soc.c` | Remove restrição legada de `netsys v1` na alocação de descritores. |
+| **19** | [`990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-...`](../patches/target-filogic/kernel-6.12/990-12-net-ethernet-mtk_eth_soc-read-only-the-RX-descriptor.patch) | `mtk_eth_soc.c` | Lê apenas as 2 palavras necessárias do descritor RX em SRAM, reduzindo ciclos de barramento/CPU no RX. |
+| **20** | [`990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-...`](../patches/target-filogic/kernel-6.12/990-13-net-ethernet-mtk_eth_soc-sync-only-the-RX-buffer-of-.patch) | `mtk_eth_soc.c` | Sincroniza DMA RX apenas no comprimento útil do pacote, reduzindo invalidação de cache em `~20–35%`. |
+| **21** | [`990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch`](../patches/target-filogic/kernel-6.12/990-14-net-ethernet-mtk_eth_soc-cap-the-RX-interrupt-delay.patch) | `mtk_eth_soc.c` | Expõe `mtk_eth.rx_dim_max_us`. **Recomendação validada em A/B no W6x:** manter `rx_dim_max_us=0` (NAPI puro com `dsa_gro=1`). |
+| **22** | [`990-19-net-ethernet-mtk_eth_soc-dsa_gro-...`](../patches/target-filogic/kernel-6.12/990-19-net-ethernet-mtk_eth_soc-dsa_gro-the-switch-s-frames-into-GRO-in-one-NAPI-pass.patch) | `mtk_eth_soc.c` | Expõe `mtk_eth.dsa_gro` (`OFF` no boot; ativado pelo ARK `v2.2.42+`). Entrega quadros do switch DSA direto no GRO em 1 passada NAPI: **-81% `NET_RX` softirqs no Core 3** e **-51% no total** em 800/720 Mbps no W6x! |
+| **23** | [`995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch`](../patches/target-filogic/kernel-6.12/995-04-net-ethernet-mtk_wed-Fix-dma_unmap_single-size.patch) | `mtk_wed.c` | Upstream `ff5a2a7acec1`. Corrige tamanho passado a `dma_unmap_single()` no WED. |
+| **24** | [`995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch`](../patches/target-filogic/kernel-6.12/995-05-net-ethernet-mtk_wed-fix-double-free-with-mtk_wed_fr.patch) | `mtk_wed.c` | Backport Linux `7.5` (`5d669861e77e`, `738-v7.5`). Corrige double-free com `mtk_wed_free_ring_buffers()`. |
+| **25** | [`999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch`](../patches/target-filogic/kernel-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch) | `mtk_eth_soc.c` | Espalha TX de WAN não-DSA em **4 filas QDMA dedicadas** sem colidir com filas DSA. |
+| **26** | [`995-06-spi-mt65xx-fix-timeout-irq-thread-race.patch`](../patches/target-filogic/kernel-6.12/995-06-spi-mt65xx-fix-timeout-irq-thread-race.patch) | `spi-mt65xx.c` | Nativo ARK Router (P0). Serializa `mtk_spi_handle_err()` (`disable_irq` + reset + clear status), limpa `cur_transfer` antes de `spi_finalize_current_transfer()` e protege `mtk_spi_interrupt()`/`_thread()` contra ponteiro stale após `-ETIMEDOUT` (`mtk_spi_interrupt_thread+0x6c`). |
+| **27** | [`001-filogic-hz250-preempt-voluntary.patch`](../patches/target-filogic/kconfig/001-filogic-hz250-preempt-voluntary.patch) | `target/linux/mediatek/filogic/config-6.12` | Nativo ARK Router. Define `CONFIG_HZ=250` + `CONFIG_PREEMPT_VOLUNTARY=y` no target Filogic (reduz piso ARM de `netdev_budget_usecs` de `20000` para `8000 µs`; opt-out `ARK_KERNEL_HZ250=0`). |
 
 ---
 

@@ -62,10 +62,29 @@ copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/backport" "$O
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/hack" "$OWRT_DIR/target/linux/generic/hack-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/mac80211/subsys" "$OWRT_DIR/package/kernel/mac80211/patches/subsys"
 
-# 2. Target-specific kernel patches (e.g. target-filogic -> target/linux/mediatek/patches-6.12)
+# 2. Target-specific kernel patches & OpenWrt tree patches (e.g. target-filogic -> target/linux/mediatek/patches-6.12)
 case "$SCOPE" in
 	target-filogic)
 		copy_patch_dir "$REPO_DIR/patches/target-filogic/kernel-${LINUX_PATCHVER}" "$OWRT_DIR/target/linux/mediatek/patches-${LINUX_PATCHVER}"
+		for p in "$REPO_DIR/patches/target-filogic/kconfig"/*.patch; do
+			[ -f "$p" ] || continue
+			bn="$(basename "$p")"
+			if [ "$bn" = "001-filogic-hz250-preempt-voluntary.patch" ] && [ "${ARK_KERNEL_HZ250:-1}" = "0" ]; then
+				echo "[INFO] ARK_KERNEL_HZ250=0; skipping $bn (keeping stock HZ=100 / PREEMPT_NONE)."
+				continue
+			fi
+			if git -C "$OWRT_DIR" apply --reverse --check "$p" >/dev/null 2>&1; then
+				echo "[RETIRE-CANDIDATE] Already merged in upstream tree: $bn"
+				continue
+			fi
+			git -C "$OWRT_DIR" apply --check "$p"
+			if [ "$DRY_RUN" = "1" ]; then
+				echo "[DRY-RUN] Verified clean target tree patch: $bn"
+			else
+				git -C "$OWRT_DIR" apply "$p"
+				echo "[OK] Applied target tree patch: $bn"
+			fi
+		done
 		;;
 	generic-only)
 		echo "[INFO] Generic-only scope selected; skipping target-specific patches."

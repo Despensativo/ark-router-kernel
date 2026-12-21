@@ -104,6 +104,15 @@ patches:
       file_exists_in_upstream: package/kernel/mac80211/patches/subsys/400-wifi-mac80211-defer-ap-side-ft-key-upload.patch
       expected_release: v25.12.7-or-26.x
 
+  - id: 701-08-cake-mq-tin-override
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/701-08-net-sched-sch_cake-fix-cake_mq-tin-override.patch
+    dest: target/linux/generic/hack-6.12/701-08-net-sched-sch_cake-fix-cake_mq-tin-override.patch
+    origin: ARK Router (use parent handle major for cake_mq child qdiscs whose sch->handle is 0; require non-zero major)
+    retire_when:
+      expected_release: upstream-sch_cake
+
   - id: 999-714-sfo-sqm-compat
     scope: generic
     kind: kernel-hack
@@ -154,7 +163,7 @@ patches:
     kind: kernel-hack
     src: patches/generic/kernel-6.12/hack/999-999-ark-kernel-caps-sysfs.patch
     dest: target/linux/generic/hack-6.12/999-999-ark-kernel-caps-sysfs.patch
-    origin: ARK Router (read-only /sys/kernel/ark_caps fail-closed runtime capability contract)
+    origin: ARK Router (read-only /sys/kernel/ark_caps ark_rev=5 fail-closed runtime capability contract)
     retire_when:
       expected_release: never
 
@@ -231,3 +240,21 @@ patches:
     origin: Linux upstream v7.5 5d669861e77e (Zhi-Jun You; Reviewed-by Lorenzo Bianconi)
     retire_when:
       expected_release: 26.x-or-7.5
+
+  - id: 995-06-spi-mt65xx-timeout-race
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/995-06-spi-mt65xx-fix-timeout-irq-thread-race.patch
+    dest: target/linux/mediatek/patches-6.12/995-06-spi-mt65xx-fix-timeout-irq-thread-race.patch
+    origin: ARK Router (P0 fix for mtk_spi_interrupt_thread+0x6c post-timeout stale cur_transfer crash under CPU 0 load; handle_err + disable_irq/reset + NULL guards)
+    retire_when:
+      expected_release: upstream-spi-mt65xx
+
+  - id: 001-filogic-hz250-preempt-voluntary
+    scope: target-filogic
+    kind: target-openwrt
+    src: patches/target-filogic/kconfig/001-filogic-hz250-preempt-voluntary.patch
+    dest: target/linux/mediatek/filogic/config-6.12
+    origin: ARK Router (OpenWrt generic/config-6.12 defaults HZ=100/PREEMPT_NONE; Config-kernel.in has no KERNEL_HZ_250/KERNEL_PREEMPT_VOLUNTARY; override lowers netdev_budget_usecs floor 20000->8000 us; opt-out via ARK_KERNEL_HZ250=0)
+    retire_when:
+      expected_release: never
