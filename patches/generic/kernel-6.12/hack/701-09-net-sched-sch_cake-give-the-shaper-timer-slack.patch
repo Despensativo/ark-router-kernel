@@ -1,0 +1,118 @@
+From: ARK Router <dev@ark-router.local>
+Subject: [PATCH] net/sched: sch_cake: give the shaper timer slack
+
+Promoted in ARK Router ark6 based on Julius Bairaktaris's
+"[PATCH net-next v3 1/3] net/sched: sch_cake: give the shaper timer slack"
+(cake@lists.bufferbloat.net, late 2026; not yet confirmed merged upstream).
+
+Switch CAKE's three shaper-wait watchdog sites (cake_enqueue() idle-qlen
+wait and both cake_dequeue() shaper waits) from qdisc_watchdog_schedule_ns()
+to qdisc_watchdog_schedule_range_ns() using a cached q->timer_slack value
+computed in cake_configure_rates() (covering init, reconfigure, autorate,
+and cake_mq rate_adjust=true), avoiding per-wakeup tin scanning:
+  - 0 slack when unlimited (!q->rate_ns), !q->tin_cnt, or !min_target
+  - cap = min(100 us, min_target / 8) across active tins' cparams.target
+  - pkt_time_ns for a nominal 1514 B frame (exact upstream pkt_time
+    expression was not verbatim-visible; rate_ns < 2^34 prevents overflow)
+  - 0 slack if !pkt_time_ns or pkt_time_ns > cap (exact pacing at low rates)
+  - otherwise min(4 * pkt_time_ns, cap)
+
+The idle decaying-flow timer in cake_dequeue() (!sch->q.qlen) intentionally
+remains exact via qdisc_watchdog_schedule_ns().
+
+Validated on MT7986 (W6x, 700M UL / 900M DL cake_mq, ark5-exp A/B):
+arch_timer CPU0 -80.0% (15028->3012/s), NET_TX CPU0 -70.0%, CPU0 -5.8pp
+combined / -5.7pp UL-only, zero >15 ms ping spikes across 6 EXP runs.
+
+Signed-off-by: ARK Router <dev@ark-router.local>
+---
+ net/sched/sch_cake.c | 43 ++++++++++++++++++++++++++++++++++++++-----
+ 1 file changed, 38 insertions(+), 5 deletions(-)
+
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -229,6 +229,7 @@
+ 	ktime_t		time_next_packet;
+ 	ktime_t		failsafe_next_packet;
+ 	u64		rate_ns;
++	u64		timer_slack;
+ 	u16		rate_shft;
+ 	u16		overflow_timeout;
+ 	u16		tin_cnt;
+@@ -1791,7 +1792,8 @@
+ 					    ktime_to_ns(
+ 						   q->failsafe_next_packet));
+ 				sch->qstats.overlimits++;
+-				qdisc_watchdog_schedule_ns(&q->watchdog, next);
++				qdisc_watchdog_schedule_range_ns(&q->watchdog, next,
++								 q->timer_slack);
+ 			}
+ 		}
+ 	}
+@@ -2059,7 +2061,8 @@
+ 			       ktime_to_ns(q->failsafe_next_packet));
+ 
+ 		sch->qstats.overlimits++;
+-		qdisc_watchdog_schedule_ns(&q->watchdog, next);
++		qdisc_watchdog_schedule_range_ns(&q->watchdog, next,
++						 q->timer_slack);
+ 		return NULL;
+ 	}
+ 
+@@ -2265,7 +2268,8 @@
+ 		u64 next = min(ktime_to_ns(q->time_next_packet),
+ 			       ktime_to_ns(q->failsafe_next_packet));
+ 
+-		qdisc_watchdog_schedule_ns(&q->watchdog, next);
++		qdisc_watchdog_schedule_range_ns(&q->watchdog, next,
++						 q->timer_slack);
+ 	} else if (!sch->q.qlen) {
+ 		int i;
+ 
+@@ -2572,6 +2576,34 @@
+ 	return 0;
+ }
+ 
++static u64 cake_shaper_timer_slack(const struct cake_sched_data *q)
++{
++	u64 min_target = U64_MAX;
++	u64 cap, pkt_time_ns;
++	int i;
++
++	if (!q->rate_ns || !q->tin_cnt)
++		return 0;
++
++	for (i = 0; i < q->tin_cnt; i++) {
++		u64 t = READ_ONCE(q->tins[i].cparams.target);
++
++		if (t < min_target)
++			min_target = t;
++	}
++
++	if (!min_target || min_target == U64_MAX)
++		return 0;
++
++	cap = min_t(u64, 100ULL * NSEC_PER_USEC, min_target >> 3);
++	/* rate_ns < (1ULL << 34), so 1514ULL * rate_ns cannot overflow u64. */
++	pkt_time_ns = (1514ULL * q->rate_ns) >> q->rate_shft;
++	if (!pkt_time_ns || pkt_time_ns > cap)
++		return 0;
++
++	return min_t(u64, pkt_time_ns * 4, cap);
++}
++
+ static void cake_configure_rates(struct Qdisc *sch, u64 rate, bool rate_adjust)
+ {
+ 	u32 mtu = likely(rate_adjust) ? 0 : psched_mtu(qdisc_dev(sch));
+@@ -2616,8 +2648,9 @@
+ 			qdisc_tree_reduce_backlog(sch, qlen, backlog);
+ 	}
+ 
+-	qd->rate_ns   = qd->tins[ft].tin_rate_ns;
+-	qd->rate_shft = qd->tins[ft].tin_rate_shft;
++	qd->rate_ns     = qd->tins[ft].tin_rate_ns;
++	qd->rate_shft   = qd->tins[ft].tin_rate_shft;
++	qd->timer_slack = cake_shaper_timer_slack(qd);
+ }
+ 
+ static void cake_reconfigure(struct Qdisc *sch)

@@ -1,0 +1,60 @@
+From: ARK Router <dev@ark-router.local>
+Subject: [PATCH] net/sched: sch_cake: dither the flow quantum from a per-tin generator
+
+Promoted in ARK Router ark6; backport of Julius Bairaktaris's
+"[PATCH net-next v2 2/4] net/sched: sch_cake: dither the flow quantum from
+a per-tin generator" (cake@lists.bufferbloat.net, late 2026; retained in v3,
+not yet confirmed merged upstream).
+
+Replace get_random_u16() in cake_get_flow_quantum() with a per-tin
+prandom_u32_state(&q->dither) generator seeded once per tin in cake_init()
+under the existing qdisc lock, avoiding the global RNG overhead on the
+flow-quantum dithering path. cobalt_should_drop() BLUE randomness
+(get_random_u32()) and cake_hash() are untouched.
+
+Signed-off-by: ARK Router <dev@ark-router.local>
+---
+ net/sched/sch_cake.c | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+--- a/net/sched/sch_cake.c
++++ b/net/sched/sch_cake.c
+@@ -63,6 +63,7 @@
+ #include <linux/slab.h>
+ #include <linux/vmalloc.h>
+ #include <linux/reciprocal_div.h>
++#include <linux/prandom.h>
+ #include <net/netlink.h>
+ #include <linux/if_vlan.h>
+ #include <net/gso.h>
+@@ -196,6 +197,7 @@
+ 	u32	way_hits;
+ 	u32	way_misses;
+ 	u32	way_collisions;
++	struct rnd_state dither;
+ }; /* number of tins is small, so size of this struct doesn't matter much */
+ 
+ struct cake_sched_config {
+@@ -691,11 +693,11 @@
+ 		host_load = max(host_load,
+ 				q->hosts[flow->dsthost].dsthost_bulk_flow_count);
+ 
+-	/* The get_random_u16() is a way to apply dithering to avoid
+-	 * accumulating roundoff errors
++	/* Per-tin prandom dithering avoids accumulating roundoff errors
++	 * without hitting the global RNG on the dequeue path.
+ 	 */
+ 	return (q->flow_quantum * quantum_div[host_load] +
+-		get_random_u16()) >> 16;
++		(u16)prandom_u32_state(&q->dither)) >> 16;
+ }
+ 
+ static u32 cake_hash(struct cake_tin_data *q, const struct sk_buff *skb,
+@@ -2908,6 +2910,7 @@
+ 		b->sparse_flow_count = 0;
+ 		b->bulk_flow_count = 0;
+ 		b->decaying_flow_count = 0;
++		prandom_seed_state(&b->dither, get_random_u64());
+ 
+ 		for (j = 0; j < CAKE_QUEUES; j++) {
+ 			struct cake_flow *flow = b->flows + j;

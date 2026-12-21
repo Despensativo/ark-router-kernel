@@ -15,7 +15,7 @@ for a little more CPU.
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
 +++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
-@@ -4311,16 +4311,30 @@ err_disable_clks:
+@@ -4121,16 +4121,30 @@
  	return ret;
  }
  
@@ -45,4 +45,4 @@ for a little more CPU.
 +		cur_profile.usec = cap;
  	spin_lock_bh(&eth->dim_lock);
  
- 	val = MTK_PDMA_DELAY_RX_EN;
+ 	val = mtk_r32(eth, reg_map->pdma.delay_irq);

@@ -9,7 +9,7 @@ diff --git a/kernel/ksysfs.c b/kernel/ksysfs.c
 index 1bab21b..24f55ed 100644
 --- a/kernel/ksysfs.c
 +++ b/kernel/ksysfs.c
-@@ -258,7 +258,49 @@ static struct bin_attribute notes_attr __ro_after_init  = {
+@@ -258,7 +258,50 @@ static struct bin_attribute notes_attr __ro_after_init  = {
  struct kobject *kernel_kobj;
  EXPORT_SYMBOL_GPL(kernel_kobj);
  
@@ -17,9 +17,10 @@ index 1bab21b..24f55ed 100644
 +			     struct kobj_attribute *attr, char *buf)
 +{
 +	return sysfs_emit(buf,
-+		"ark_rev=5\n"
++		"ark_rev=6\n"
 +		"cake_mq_701_03=1\n"
 +		"cake_mq_tin_fix=1\n"
++		"cake_timer_slack=1\n"
 +		"cake_upstream_701=1\n"
 +		"flow_closing_703=1\n"
 +		"sfo_post_ifb=1\n"

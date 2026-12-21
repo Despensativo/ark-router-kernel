@@ -274,6 +274,21 @@ if [ "${ARK_KERNEL_REV}" = "ark4" ]; then
 - **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=4\`, \`btf=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\`."
 			;;
 	esac
+elif [ "${ARK_KERNEL_REV}" = "ark6" ]; then
+	case "$REL_TAG" in
+		*wr3000*)
+			_rel_notes_highlights="### Highlights (\`ark6\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`16 MB SPI-NOR\`, \`BTF=n\`)
+- **29 surgical patches (0 fuzz / 0 rejects)**: \`701-08\` (\`cake_mq\` tin-override fix), \`701-09\` (cached \`q->timer_slack\` for shaper waits), \`701-10\` (per-tin \`prandom\` flow-quantum dithering), \`995-06\` (\`spi-mt65xx\` timeout race fix), \`001-filogic-hz250-preempt-voluntary\` (\`HZ=250\` + \`PREEMPT_VOLUNTARY\`), and \`990-14\` refreshed for \`6.12.122\` (0-fuzz).
+- **16 MB SPI-NOR safe budget (\`BTF=n\`)**: \`cudy_wr3000-v1\` built locally at \`13,631,766 B\` (\`524 KB\` below the \`14,155,776 B\` safe ceiling, \`~2,111 KiB\` projected \`/overlay\` free).
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=6\`, \`cake_mq_tin_fix=1\`, \`cake_timer_slack=1\`, \`spi_mt65xx_fix=1\`, \`hz_250=1\`, \`preempt_voluntary=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\` (no \`btf=1\` on 16 MB SPI-NOR)."
+			;;
+		*)
+			_rel_notes_highlights="### Highlights (\`ark6\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`BTF=y\` + \`einat v0.2.0\`)
+- **29 surgical patches (0 fuzz / 0 rejects)**: adds \`701-09\` (cached \`q->timer_slack\` in \`cake_configure_rates()\` for shaper-wait sites; \`-80.0%\` \`arch_timer\` CPU0, \`-70.0%\` \`NET_TX\` CPU0, \`-5.8pp\` CPU0 on W6x \`ark5-exp\` A/B) and \`701-10\` (per-tin \`prandom_u32_state\` flow-quantum dithering) on top of \`ark5\` (\`995-06\` \`spi-mt65xx\` timeout fix, \`701-08\` \`cake_mq\` tin-override fix, \`HZ=250\` + \`PREEMPT_VOLUNTARY\`); \`990-14\` refreshed for \`6.12.122\` (0-fuzz).
+- **Kernel BTF (\`/sys/kernel/btf/vmlinux\`) + \`/usr/bin/einat\` v0.2.0 bundled in ROM** (\`>= 32 MB\` flash): RFC 4787 Full Cone NAT via eBPF TCX while preserving **post-IFB SFO + SQM \`cake\`/\`cake_mq\`**.
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=6\`, \`btf=1\`, \`cake_mq_tin_fix=1\`, \`cake_timer_slack=1\`, \`spi_mt65xx_fix=1\`, \`hz_250=1\`, \`preempt_voluntary=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\`."
+			;;
+	esac
 else
 	_rel_notes_highlights="### Highlights (\`${ARK_KERNEL_REV}\`)
 - OpenWrt \`${OPENWRT_TAG}\` / Linux \`${KVER_FULL}\` (\`vermagic: ${VERMAGIC}\`)."
@@ -299,9 +314,9 @@ wget -qO- ${FEED_BASE}/check.sh | sh
 \`\`\`
 Checks exact \`board_name\` (\`-stock\` vs \`-ubootmod\` anti-brick guard), OpenWrt release, free \`/tmp\` & \`/overlay\`, TLS to the signed kmod feed, and audits **every \`kmod-*\` currently installed on your router** against this release's \`kmods-list.txt\`.
 
-### 2. Included Patches (24 surgical patches — 16 generic + 8 Filogic)
-- **Generic (all OpenWrt 25.12 targets)**: PPPoE GRO+GSO (\`650-v7.2\`), \`cake_mq\` on \`ifb*\` (\`701-03..07\`), flowtable \`MAXACK\`/\`CLOSING\` (\`703-01/02\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`), DSA NAPI (\`999-723\`), fraglist \`truesize\` reclaim (\`999-729\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`).
-- **Filogic-only**: \`-mtune=cortex-a53\`, \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, kept at \`0\`), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-04\`, \`995-05\` / \`738-v7.5\`).
+### 2. Included Patches (29 surgical patches — 19 generic + 10 Filogic)
+- **Generic (all OpenWrt 25.12 targets)**: PPPoE GRO+GSO (\`650-v7.2\`), \`cake_mq\` on \`ifb*\` + tin-override fix + cached shaper timer slack + per-tin \`prandom\` (\`701-03..10\`), flowtable \`MAXACK\`/\`CLOSING\` (\`703-01/02\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`), DSA NAPI (\`999-723\`), fraglist \`truesize\` reclaim (\`999-729\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`, \`ark_rev=6\`, \`cake_timer_slack=1\`).
+- **Filogic-only**: \`-mtune=cortex-a53\`, \`HZ=250\` + \`PREEMPT_VOLUNTARY\` (\`001-filogic-hz250-preempt-voluntary\`), \`spi-mt65xx\` timeout race fix (\`995-06\`), \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, 0-fuzz, kept at \`0\`), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-04\`, \`995-05\` / \`738-v7.5\`).
 - **Retired in \`ark4\` (merged upstream in \`v25.12.7\` / \`6.12.122\`)**: \`625-v7.4-pppoe\`, \`001-sysupgrade\`, \`995-01..03\`.
 
 ### 3. Missing a \`kmod-*\` or Different Router?
