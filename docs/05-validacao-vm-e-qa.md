@@ -89,3 +89,24 @@ Após aprovação na VM ARM64 (`ark_rev=2`, zero vazamento de `mtk_*`, `701-04..
 | **Waveform Bufferbloat no Wi-Fi 5 GHz (iPhone & Android + `v2.2.42`)** | **iPhone:** nota **A+**, **5/5 selos verdes** (*Low Latency Gaming* verde!), `663,9 / 560,7 Mbps`, **`+0 ms` DL** (`p95 30,3 ms`, queda de `-10,8 ms`), `+4 ms` UL. **Android:** nota **A+**, `676,3 / 510,3 Mbps`, **`+0 ms` DL** (`p95 29,2 ms`, queda de `-11,9 ms`, `jitter 1,7 ms`) | **PASS** |
 | **Benchmark A/B de Filas no `ark2` (`800/690 Mbps` PPPoE)** | **`CAKE (cake_mq)`**: menor CPU (`168,3%`) e menor ping sequencial (`4,85 / 7,10 ms`). **`ARK HFSC + fq_codel`**: também acelera totalmente no `ark2` (SFO pós-`ifb` + `direct_xmit=1` + `dsa_gro=1`) e venceu no teste simultâneo (`698,5 / 568,2 Mbps`, `RPM 1688`, `max core 64%`) | **PASS** |
 | **Feed Assinado Nativo (`apk update` via GitHub Pages)** | `despensativo.github.io/ark-router-kernel` + `downloads.openwrt.org`: **0 erros, 0 avisos**, ECDSA `ark-kernel.pem` validada (`9.860` pacotes, `100%` dos `107` kmods locais presentes) | **PASS** |
+
+---
+
+## 5. Certificação `25.12.7-ark6` (Linux `6.12.122`, `29` Patches, `0 fuzz`)
+
+Commit local `78e429e` (`tag: checkpoint-ark6-golden-w6x`). Adiciona `701-08` (`cake_mq` tin-override), `701-09` (`q->timer_slack` cacheado em `cake_configure_rates()`), `701-10` (`prandom` por tin), `995-06` (`spi-mt65xx` timeout race), `001-filogic-hz250-preempt-voluntary` (`HZ=250` + `PREEMPT_VOLUNTARY=y`), `990-14` (`0 fuzz`) e `/sys/kernel/ark_caps` (`ark_rev=6`, `cake_timer_slack=1`).
+
+### A. Matriz de Artefatos & QA Pré-Flash (`ark6`)
+| Artefato | Tamanho / `VERMAGIC` | Validação | Veredito |
+| :--- | :--- | :--- | :---: |
+| **`25.12.7-ark6-vm`** (`armsr-vm-btf`, `19` patches) | `kernel.bin` `25.915.904 B` / `84409f1ff0e3bc490f908754d465ff0c` | QEMU ARM64 HVF (`-smp 4 -m 1024`, `rc=0`): `tainted=0`, `CLEAN_DMESG`, `btf=1` (`4.672.805 B`), `ark_rev=6`, `cake_timer_slack=1`, `8/8` kmods, **`701-08`** (`0:4 → BE 4 / VO 0`, `8042:4 → BE 4 / VO 4`), **`701-09`** (`iperf3` `cake_mq 500M` `477 Mbps`, `cake 500M` `478 Mbps`, `cake 10M` `7,31 Mbps`, zero avisos). | **PASS** |
+| **`25.12.7-ark6-w6x-complete`** (`filogic-btf`, `29` patches) | `32.133.426 B` (`113` kmods) / `f4c7049ef1af6e919b2b7092f7f88a2c` | `0 fuzz / 0 rejects`, `unsquashfs4` OK, `SHA256SUMS` 3/3 OK, `sch_cake.ko` `46.400 B`, `vmlinux` `mtk_spi_handle_err` + `ark_caps_show`. | **PASS** |
+| **`25.12.7-ark6-wr3000`** (`wr3000-v1`, `BTF=n`, `29` patches) | `13.631.766 B` (`90` kmods) / `fda260225257e15f632ddbc15f60ce43` | `0 fuzz / 0 rejects`, `524.010 B` abaixo do teto `14.155.776 B` (`~2.111 KiB` `/overlay` projetado), `unsquashfs4` OK, `# CONFIG_DEBUG_INFO_BTF is not set`. | **PASS** |
+| **`25.12.7-ark6-wr3000-ap`** (`cudy_wr3000-v1`, `215` pkgs) | `13.107.478 B` / `fda260225257e15f632ddbc15f60ce43` | `1.048.298 B` abaixo do teto (`~2.623 KiB` `/overlay` projetado), `unsquashfs4` OK, paridade `215/215` com `73.10`. | **PASS** |
+
+### B. Certificação em Hardware Físico (`ark6` + comparativo `ark5+exp.ko`)
+| Plataforma / Teste | Resultado Medido | Veredito |
+| :--- | :--- | :---: |
+| **`Acer W6x` — `ark6` in-tree (`800D/690U`, cabo `en11` `16×16`)** | **`754,2 / 647,0 Mbps`**, **`VO 4,69 / 5,58 / 6,79 ms`** (repouso `4,97`), **`BE 4,78 / 5,56 / 6,72 ms`** (repouso `5,34`), **`CPU [67,3 / 43,8 / 9,9 / 77,4]%`**, **`arch_timer` CPU0 `-77,8%`** (`15.028 → 3.344/s`), **`NET_TX` CPU0 `-66,0%`** (`9.515 → 3.233/s`), `0` BTF mismatch, `0` SPI1 err, `0` `p06_RxPause`. *(vs `ark4 B0` `740/740`: `CPU0 90,3% → 67,3%`, `VO 9,1/20,4/29,8 → 4,69/5,58/6,79 ms`, `BE 9,0/20,8/26,7 → 4,78/5,56/6,72 ms`.)* | **PASS** |
+| **`Acer W6x` — `ark5` + `701-09/10` `.ko` (suítes web + IPv6)** | BufferSpeed **`A+` `703,8 / 613,5 Mbps`, `19/19/19/19 ms`, jitter `0 ms`, `0,0%` perda**; LibreQoS **`A+ EXCELLENT`, `+1 / +1 ms`, jitter `0,0 ms`, `0,0%` perda**; IPv6 `16× curl -6`: **`787,1 Mbps` wire (`98,4%` de `800M`)**, `cake_mq` `362,8/362,4 Mbps`, `0` bypass, `0` `RxPause`; Wi-Fi (`ark5` `900D/700U` `rps=a`): **`A`, idle `22 ms`, `+7/+6 ms`, jitter `0,5 ms`**. | **PASS** |
+| **`Cudy WR3000 v1` — `ark6-wr3000-ap` (`192.168.73.10`)** | `ark_rev=6`, `cake_timer_slack=1`, `cake_mq_tin_fix=1`, `spi_mt65xx_fix=1`, `hz_250=1`, `preempt_voluntary=1` (sem `btf=1`); `/overlay` **`2,4 MB` livres (`10%`, antes `696 KB`/`75%`)**; RAM **`110,2 MB` disp. / `238 MB`**; `bridger`+`hostapd` (4 APs)+`usteerd`+`ark-rrmd`+`ark-roam-rebind` UP (`wed_enable=N`, `dsa_gro=Y`, `rx_dim_max_us=0`); ping `0%` perda (LAN `0,464/0,796/2,573 ms` `stddev 0,512`; `73.10→73.1` `0,444/0,564/0,834 ms`; `73.10→1.1.1.1` `4,479/4,713/4,868 ms`); `curl` TLS originado no roteador (CPU `MT7981B` 2-core, não teto L2): DL **`623,2 Mbps`** (`440,2 MB` / `5,65s`, `usr 65,9%` / `sirq 0,6%`), UL `122,9 Mbps` (burst curto `2,20s`); `dmesg_errs=0`, `pstore` vazio. | **PASS** |

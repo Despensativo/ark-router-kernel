@@ -11,8 +11,8 @@
 [Português](README.md) | [English](README.en.md) | **Español**
 
 [![OpenWrt 25.12.7](https://img.shields.io/badge/OpenWrt-v25.12.7-00B5E2?style=flat-square)](upstream.env)
-[![Linux 6.12.122](https://img.shields.io/badge/Linux-6.12.122--ark4-222222?style=flat-square)](docs/02-patches-cirurgicos.md)
-[![Patches 24](https://img.shields.io/badge/Patches-16_Universal_%2B_8_Filogic-16A34A?style=flat-square)](docs/02-patches-cirurgicos.md)
+[![Linux 6.12.122](https://img.shields.io/badge/Linux-6.12.122--ark6-222222?style=flat-square)](docs/02-patches-cirurgicos.md)
+[![Patches 29](https://img.shields.io/badge/Patches-19_Universal_%2B_10_Filogic-16A34A?style=flat-square)](docs/02-patches-cirurgicos.md)
 [![License GPL-2.0](https://img.shields.io/badge/License-GPL--2.0-16A34A?style=flat-square)](LICENSE)
 [![AI Ready](https://img.shields.io/badge/AI_Porting_Spec-AGENTS.md-7C3AED?style=flat-square)](AGENTS.md)
 [![Signed Feed](https://img.shields.io/badge/APK_Kmods-GitHub_Pages_ECDSA-2563EB?style=flat-square)](https://despensativo.github.io/ark-router-kernel/)
@@ -30,8 +30,8 @@
 
 | Archivo | Tamaño | Quién debe descargarlo | Enlace Directo |
 | :--- | :---: | :--- | :--- |
-| **Firmware `.bin` — Acer Predator Connect W6x (layout `stock`)** | `30,7 MB` | **Usuarios finales** (W6x ya con OpenWrt; `BTF=y` + `einat v0.2.0` + `luci-app-ark-router-full` + feed nativo GitHub Pages) | **[Descargar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-w6x-complete/SHA256SUMS) |
-| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, `BTF=n`, dual AP/Principal)** | `13,0 MB` | **Usuarios finales** (WR3000 v1 ya con OpenWrt; incluye `luci-app-ark-router` + SQM/DoH/usteer/WED + `2,4 MB` libres `/overlay` en modo AP) | **[Descargar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark4-wr3000/SHA256SUMS) |
+| **Firmware `.bin` — Acer Predator Connect W6x (layout `stock`)** | `30,6 MB` | **Usuarios finales** (W6x ya con OpenWrt; `BTF=y` + `einat v0.2.0` + `HZ=250` + `PREEMPT_VOLUNTARY` + `luci-app-ark-router-full` + feed nativo GitHub Pages) | **[Descargar `W6x .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark6-w6x-complete/openwrt-mediatek-filogic-acer_predator-w6x-stock-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark6-w6x-complete/SHA256SUMS) |
+| **Firmware `.bin` — Cudy WR3000 v1 (`16 MB SPI-NOR`, `BTF=n`, dual AP/Principal)** | `13,0 MB` *(AP: `12,5 MB`)* | **Usuarios finales** (WR3000 v1 ya con OpenWrt; `HZ=250` + `PREEMPT_VOLUNTARY` + `luci-app-ark-router` + SQM/DoH/usteer/WED + `~2,1–2,6 MB` libres `/overlay`) | **[Descargar `WR3000 .bin`](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark6-wr3000/openwrt-mediatek-filogic-cudy_wr3000-v1-squashfs-sysupgrade.bin)** · [SHA256](https://github.com/Despensativo/ark-router-kernel/releases/download/v25.12.7-ark6-wr3000/SHA256SUMS) |
 | **ImageBuilder `.tar.zst`** | `~100 MB` | **Solo desarrolladores** (ensamblar otros perfiles/presets en ~60 s) | [Releases](https://github.com/Despensativo/ark-router-kernel/releases) |
 | **Portal y Feed Nativo de `kmods`** | En línea | `catalog.txt`, `kmods-list.txt`, `check.sh` e índice ECDSA para `apk update` | [despensativo.github.io/ark-router-kernel](https://despensativo.github.io/ark-router-kernel/) |
 
@@ -43,17 +43,33 @@
 
 Solo publicamos en Releases **firmwares validados físicamente en banco y producción** (`VALIDATED_HW` en `catalog.txt`), con `dmesg` limpio (`tainted=0`), `ark-doctor` `0/0` y `apk update` ECDSA verificado en vivo:
 
-| Router (`board_name`) | SoC y CPU | RAM y Flash / Layout | Ethernet y Wi-Fi | Aceleraciones Validadas (`ark2`) | Rol Homologado y Release |
+| Router (`board_name`) | SoC y CPU | RAM y Flash / Layout | Ethernet y Wi-Fi | Aceleraciones Validadas (`ark6`) | Rol Homologado y Release |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Acer Predator Connect W6x**<br>`acer,predator-w6x-stock` | **MediaTek Filogic 830**<br>`MT7986AV` · 4× Cortex-A53 `2.0 GHz` (64-bit) | **1 GB RAM**<br>256 MB SPI-NAND (`Stock Layout`, dual UBI `100 MiB`, `48,6 MB` libres `/overlay`) | **1× 2.5G WAN** + 4× 1G LAN DSA<br>Wi-Fi 6 **AX6000** (`mt7915e`, 4×4 `2.4/5 GHz`, `160 MHz`) | `cake_mq` 4 colas (`ifb4pppoe-wan`), SFO post-`ifb` (`99,78%` offload, `0%` bypass), `direct_xmit=1`, `dsa_gro=1`, `rx_dim_max_us=0`, `wed_enable=N` (con SQM), `PR #23181` | **Gateway Principal PPPoE (800M–2G+)**<br>[`v25.12.6-ark2-w6x-complete`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-w6x-complete) (`113` kmods) |
-| **Cudy WR3000 v1**<br>`cudy,wr3000-v1` | **MediaTek Filogic 820**<br>`MT7981BA` · 2× Cortex-A53 `1.3 GHz` (64-bit) | **256 MB RAM**<br>16 MB SPI-NOR (`11,0 MB` ROM, **`4,2 MB` `/overlay`** / `1,15 MB` libres tras `luci-app-ark-router-ap`) | **1× 1G WAN** + 3× 1G LAN DSA<br>Wi-Fi 6 **AX3000** (`MT7976CN` / `mt7915e`, `160 MHz`) | **`bridger` eBPF JIT** + **`wed_enable=N`** (sin bloqueo `WO RRO`), `dsa_gro=1`, `AQL 2,5 ms`, `usteer` (`802.11k/v/r`), `cake_mq` 2 colas + SFO post-`ifb` listos para WAN | **AP Satélite y Dual-Role Gateway**<br>[`v25.12.6-ark2-wr3000`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-wr3000) (`90` kmods) |
-| **QEMU ARM64 (QA Continuo)**<br>`armsr/armv8` | 4× vCPU ARM64 HVF | 1 GB RAM · `ext4` | `virtio-net-pci` (VLAN + NAT + UDP/TCP) | `cake_mq` 4 colas, SFO post-`ifb` (`99,78%`), jitter UDP `0,001 ms`, cambio A/B en vivo sin cortes | **QA Pre-Flash (`16` parches universales)**<br>[`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
+| **Acer Predator Connect W6x**<br>`acer,predator-w6x-stock` | **MediaTek Filogic 830**<br>`MT7986AV` · 4× Cortex-A53 `2.0 GHz` (64-bit) | **1 GB RAM**<br>256 MB SPI-NAND (`Stock Layout`, dual UBI `100 MiB`, `~51 MB` libres `/overlay`) | **1× 2.5G WAN** + 4× 1G LAN DSA<br>Wi-Fi 6 **AX6000** (`mt7915e`, 4×4 `2.4/5 GHz`, `160 MHz`) | `cake_mq` + `701-08` tin-fix + `701-09` timer slack en caché (`-77,8%` `arch_timer` CPU0) + `701-10` `prandom` por tin, `HZ=250` + `PREEMPT_VOLUNTARY`, `995-06` `spi-mt65xx` fix, SFO post-`ifb` (`0%` bypass), `direct_xmit=1`, `dsa_gro=1`, `BTF=y` + `einat v0.2.0` | **Gateway Principal PPPoE (800M–2G+)**<br>[`v25.12.7-ark6-w6x-complete`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.7-ark6-w6x-complete) (`113` kmods) |
+| **Cudy WR3000 v1**<br>`cudy,wr3000-v1` | **MediaTek Filogic 820**<br>`MT7981BA` · 2× Cortex-A53 `1.3 GHz` (64-bit) | **256 MB RAM**<br>16 MB SPI-NOR (`BTF=n`, `12,5–13,0 MB` `.bin`, **`~2,1–2,6 MB` `/overlay` proyectado**) | **1× 1G WAN** + 3× 1G LAN DSA<br>Wi-Fi 6 **AX3000** (`MT7976CN` / `mt7915e`, `160 MHz`) | **`bridger` eBPF JIT** + **`wed_enable=N`** (sin bloqueo `WO RRO`), `dsa_gro=1`, `HZ=250` + `PREEMPT_VOLUNTARY`, `usteer` (`802.11k/v/r`), `cake_mq` 2 colas + `701-08..10` + SFO post-`ifb` | **AP Satélite y Dual-Role Gateway**<br>[`v25.12.7-ark6-wr3000`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.7-ark6-wr3000) (`90` kmods) |
+| **QEMU ARM64 (QA Continuo)**<br>`armsr/armv8` | 4× vCPU ARM64 HVF | 1 GB RAM · `ext4` | `virtio-net-pci` + `veth` + `ifb` | `ark_rev=6`, `btf=1`, `cake_mq` 4 colas, `701-08` (`0:4→BE`, `8042:4→VO`), `701-09` (`iperf3` `477/478/7,31 Mbps`), `tainted=0`, `CLEAN_DMESG` | **QA Pre-Flash (`19` parches universales)**<br>[`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
 
-> **Otros modelos Filogic** (`W6x -ubootmod`, GL-MT6000 Flint 2, ASUS TUF-AX6000, Redmi AX6000, BPi-R3/R4, OpenWrt One, GL-MT3000) y **cualquier otro target OpenWrt `25.12.6`** (`x86_64`, NanoPi, RPi, Qualcomm) pueden compilarse con [`docs/04-build-offline-e-release.md`](docs/04-build-offline-e-release.md) y [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md).
+> **Otros modelos Filogic** (`W6x -ubootmod`, GL-MT6000 Flint 2, ASUS TUF-AX6000, Redmi AX6000, BPi-R3/R4, OpenWrt One, GL-MT3000) y **cualquier otro target OpenWrt `25.12.7`** (`x86_64`, NanoPi, RPi, Qualcomm) pueden compilarse con [`docs/04-build-offline-e-release.md`](docs/04-build-offline-e-release.md) y [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md).
 
 ---
 
-## Benchmarks Reales: Antes (OpenWrt Stock) vs. Después (`ARK Kernel 25.12.6-ark2`)
+## Certificación de Velocidad y Latencia (`25.12.7-ark6`)
+
+| Plataforma / Build | Escenario / Carga | Throughput | Latencia (`avg / p95 / max`) | CPU / IRQs / Salud |
+| :--- | :--- | :--- | :--- | :--- |
+| **Acer W6x (`MT7986`, `ark6` in-tree)**<br>`32,133,426 B`, `VERMAGIC=f4c7049e...` | Cable `en11` `16×16` combinado (`800D/690U`, `turbo`, `rps=a`, `300/64/8000`, `16k`, `ark-rainbowd` ON) | **`754,2 / 647,0 Mbps`** | **VO `4,69 / 5,58 / 6,79 ms`** *(reposo `4,97`)*<br>**BE `4,78 / 5,56 / 6,72 ms`** *(reposo `5,34`)* | **`CPU [67,3 / 43,8 / 9,9 / 77,4]%`** · **`arch_timer` C0 `-77,8%`** (`15.028 → 3.344/s`) · **`NET_TX` C0 `-66,0%`** (`9.515 → 3.233/s`) · `0` BTF warn · `0` SPI1 err · `0` `p06_RxPause` |
+| **Evolución `ark4 B0` → `ark6` (`W6x`)** | Cable `16×16` combinado (`B0`: `740/740` → `ark6`: `800/690`) | `740/740 → 754,2/647,0 Mbps` | VO `9,1 / 20,4 / 29,8 → 4,69 / 5,58 / 6,79 ms`<br>BE `9,0 / 20,8 / 26,7 → 4,78 / 5,56 / 6,72 ms` | **`CPU0`: `90,3% → 67,3%`** (`-23,0 pp`) |
+| **Acer W6x (`ark5` + `.ko` `701-09/10`, tests web)** | BufferSpeed (`800D/690U`) · LibreQoS (`800D/690U`) · IPv6 `16× curl -6` · Wi-Fi (`ark5` `900D/700U` `rps=a`) | `703,8 / 613,5 Mbps` · `787,1 Mbps` wire IPv6 (`98,4%` de `800M`) | BufferSpeed **`A+` `19/19/19/19 ms` (jitter `0 ms`)** · LibreQoS **`A+ EXCELLENT` `+1/+1 ms` (jitter `0,0 ms`)** · Wi-Fi **`A` (`22 ms`, `+7/+6 ms`, jitter `0,5 ms`)** | `0,0%` pérdida · `cake_mq` IPv6 `362,8/362,4 Mbps` (`0` bypass, `0` `RxPause`) |
+| **Cudy WR3000 v1 (`MT7981B`, `ark6-wr3000-ap`)**<br>`13,107,478 B` (`dual`: `13,631,766 B`), `VERMAGIC=fda26022...` | AP Satélite L2 (`BTF=n`, `HZ=250`, `PREEMPT_VOLUNTARY=y`, `wed_enable=N`, `dsa_gro=Y`, `rx_dim_max_us=0`) | **`623,2 Mbps` DL** (`4× curl` TLS en CPU 2-core*) · `122,9 Mbps` UL (`2,2s` ráfaga*) | **`0%` pérdida** · LAN `0,464 / 0,796 / 2,573 ms` · → `73.1` `0,444 / 0,564 / 0,834 ms` · → `1.1.1.1` `4,479 / 4,713 / 4,868 ms` | `/overlay` **`2,4 MB` libres (`10%`, antes `696 KB`/`75%`)** · RAM **`110,2 MB` disp.** · `dmesg_errs=0` · `pstore` vacío · `bridger`+`usteerd`+4 APs UP |
+| **VM ARM64 (`ark6-vm`, QEMU HVF)**<br>`armsr-vm-btf`, `VERMAGIC=84409f1f...` | `8/8` kmods + `701-08` `skbedit` + `701-09` `iperf3` (`cake_mq 500M` / `cake 500M` / `cake 10M`) | **`477 / 478 / 7,31 Mbps`** | `BE pk 4,15 / 3,56 ms` | `tainted=0`, `CLEAN_DMESG`, `0:4 → BE 4 / VO 0`, `8042:4 → BE 4 / VO 4` |
+
+*(Nota: en WR3000 v1, `curl` se ejecutó en el propio router — TLS corre en la CPU `MT7981B` de 2 núcleos, `usr 65,9%` / `sirq 0,6%`, y UL fue una ráfaga corta de `2,20s`, no un techo de reenvío L2.)*
+
+*(Histórico conservado abajo: benchmarks `ark2` vs. OpenWrt Stock `25.12.6` con pruebas públicas.)*
+
+---
+
+## Benchmarks Históricos: Antes (OpenWrt Stock `25.12.6`) vs. Después (`ARK Kernel 25.12.6-ark2`)
 
 Mediciones reales en el **mismo enlace de Fibra PPPoE (`800/690 Mbps`)** en el **`Acer Predator Connect W6x`** con [`luci-app-ark-router v2.2.42+`](https://github.com/Despensativo/ark-router), comparando OpenWrt Stock `25.12.6` frente a `25.12.6-ark2` (con enlaces públicos verificables):
 
@@ -82,18 +98,18 @@ En conexiones de **500 Mbps a 2 Gbps+** — especialmente en **Fibra PPPoE (+ VL
 
 ---
 
-## La Solución ARK (`25.12.6-ark2`): Cola Disciplinada Multi-Núcleo + Offload Post-SQM
+## La Solución ARK (`25.12.7-ark6`): Cola Disciplinada Multi-Núcleo + Offload Post-SQM
 
 <p align="center">
-  <img src="docs/assets/ark-kernel-datapath.jpg" alt="Comparativa PPPoE + SQM Datapath: OpenWrt Stock vs ARK Kernel ark2" width="100%">
+  <img src="docs/assets/ark-kernel-datapath.jpg" alt="Comparativa PPPoE + SQM Datapath: OpenWrt Stock vs ARK Kernel" width="100%">
 </p>
 
-En lugar de hacer un fork monolítico de OpenWrt, **ARK Router Kernel** aplica **26 parches quirúrgicos** (**16 universales** para cualquier arquitectura OpenWrt `25.12.6` + **10 exclusivos MediaTek Filogic**) sobre el código oficial fijado (`v25.12.6`, `SHA 64900e75`), manteniendo **100% del userspace oficial** (`LuCI`, `firewall4`, `sqm-scripts`, `dnsmasq`, `hostapd`) intacto:
+En lugar de hacer un fork monolítico de OpenWrt, **ARK Router Kernel** aplica **29 parches quirúrgicos** (**19 universales** para cualquier arquitectura OpenWrt `25.12.7` + **10 exclusivos MediaTek Filogic**, **0 fuzz / 0 rejects**) sobre el código oficial fijado (`v25.12.7`, `SHA 9b2171e9`, Linux `6.12.122`), manteniendo **100% del userspace oficial** (`LuCI`, `firewall4`, `sqm-scripts`, `dnsmasq`, `hostapd`) intacto:
 
-1. **`cake_mq` multi-núcleo en `ifb4*` (`701-03..07`):** rompe el bloqueo único del `qdisc`, repartiendo el shaping CAKE entre los núcleos de CPU.
+1. **`cake_mq` multi-núcleo + `ark6` (`701-03..10`):** rompe el bloqueo único del `qdisc`, corrige el override de tin en hijos `cake_mq` (`701-08`), añade **`q->timer_slack` en caché** en los sitios de espera del shaper (`701-09`: **`-77,8%` `arch_timer` CPU0** en `ark6` W6x) y usa **`prandom` por tin** para el dithering (`701-10`).
 2. **Software Flow Offloading (SFO) Post-`ifb` (`999-714..717`, `703-01/02`):** el 100% de la descarga pasa **primero** por el shaper (preservando AQM y cola justa) y entra al fast-path del `flowtable` **solo después** (**99,78% de offload post-IFB, 0% de bypass**).
-3. **`ifb.direct_xmit=1` + `dsa_gro=1` + `rx_dim_max_us=0` (Filogic):** elimina el re-encolado redundante y agrupa tramas del switch DSA en una sola pasada NAPI — verificado en vivo a `800/720 Mbps` PPPoE con **-81% de softirqs `NET_RX` en el Core 3** (`-51%` en total).
-4. **Corrección 802.11r/WPA3 (`PR #23181`) + Integración *Fail-Closed* con [`luci-app-ark-router v2.2.42+`](https://github.com/Despensativo/ark-router):** todos los parámetros nacen apagados al arrancar y permiten cambio en vivo **A/B (`auto` ↔ `off`)** sin reiniciar. Junto con las optimizaciones universales Wi-Fi de `v2.2.42` (`ark_egress_wash`, `tx_burst=0`, `cwmin=31`, `MU-EDCA 8 ms`, `AQL proporcional`), logró **Waveform A+ (5/5 verde, incluido *Low Latency Gaming*) incluso por Wi-Fi 5 GHz (`+0 ms` DL)**.
+3. **`HZ=250` + `PREEMPT_VOLUNTARY=y` + `spi-mt65xx` fix (`995-06`) + Filogic (`990-11..14,19`, `999-9915`):** reduce el piso ARM de `netdev_budget_usecs` de `20000` a `8000 µs`, elimina la carrera post-timeout de SPI1 (`mtk_spi_interrupt_thread+0x6c`), actualiza `990-14` a `0 fuzz` (`rx_dim_max_us=0`) y activa **`dsa_gro=1`** (**-81% `NET_RX` en Core 3**).
+4. **Corrección 802.11r/WPA3 (`PR #23181`) + `/sys/kernel/ark_caps` (`ark_rev=6`):** todos los parámetros nacen apagados al arrancar y permiten cambio en vivo **A/B (`auto` ↔ `off`)** sin reiniciar.
 
 ---
 
@@ -137,11 +153,11 @@ Solo publicamos en Releases **binarios validados en hardware real**:
 
 | Dispositivo / Arquitectura | Estado | Parches | Enlace / Guía |
 | :--- | :--- | :--- | :--- |
-| **Acer Predator Connect W6x (`acer,predator-w6x-stock`)** | **Validado en Hardware Real** (`v25.12.6-ark2-w6x-complete` + `luci-app-ark-router-full v2.2.42`) | 26 parches (`16` genéricos + `10` Filogic) | [Release `v25.12.6-ark2-w6x-complete`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-w6x-complete) |
-| **Cudy WR3000 v1 (`cudy,wr3000-v1`, 16 MB SPI-NOR)** | **Validado en Hardware Real** (`v25.12.6-ark2-wr3000` + `luci-app-ark-router v2.2.42`, `2,1 MB` libres `/overlay`) | 26 parches (`16` genéricos + `10` Filogic) | [Release `v25.12.6-ark2-wr3000`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.6-ark2-wr3000) |
-| **QEMU ARM64 (`armsr/armv8`)** | **Validado en VM** (`tainted=0`, `99,78%` offload post-IFB) | 16 parches universales (`generic-only`) | [`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
-| **Otros Filogic** (`W6x -ubootmod`, Flint 2, TUF-AX6000, Cudy WR3000) | Compilable mediante receta (`pilot` / `ImageBuilder`) | 26 parches (`target-filogic`) | [`docs/04-build-offline-e-release.md`](docs/04-build-offline-e-release.md) |
-| **Cualquier otro target OpenWrt `25.12.6`** (`x86_64`, NanoPi, RPi, Qualcomm, MT7621/MT7622) | **Soportado compilando `generic-only`** | 16 parches universales | [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md) y [`AGENTS.md`](AGENTS.md) |
+| **Acer Predator Connect W6x (`acer,predator-w6x-stock`)** | **Validado en Hardware Real** (`v25.12.7-ark6-w6x-complete`, `BTF=y`, `einat v0.2.0`) | 29 parches (`19` genéricos + `10` Filogic, `0 fuzz`) | [Release `v25.12.7-ark6-w6x-complete`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.7-ark6-w6x-complete) |
+| **Cudy WR3000 v1 (`cudy,wr3000-v1`, 16 MB SPI-NOR)** | **Validado en Hardware Real** (`v25.12.7-ark6-wr3000-ap`, `BTF=n`, `2,4 MB` libres `/overlay`, `0%` pérdida, `dmesg_errs=0`) | 29 parches (`19` genéricos + `10` Filogic, `0 fuzz`) | [Release `v25.12.7-ark6-wr3000`](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.7-ark6-wr3000) · [AP](https://github.com/Despensativo/ark-router-kernel/releases/tag/v25.12.7-ark6-wr3000-ap) |
+| **QEMU ARM64 (`armsr/armv8`)** | **Validado en VM** (`tainted=0`, `CLEAN_DMESG`, `701-08/09` OK) | 19 parches universales (`generic-only`, `0 fuzz`) | [`docs/05-validacao-vm-e-qa.md`](docs/05-validacao-vm-e-qa.md) |
+| **Otros Filogic** (`W6x -ubootmod`, Flint 2, TUF-AX6000, Cudy WR3000) | Compilable mediante receta (`pilot` / `ImageBuilder`) | 29 parches (`target-filogic`) | [`docs/04-build-offline-e-release.md`](docs/04-build-offline-e-release.md) |
+| **Cualquier otro target OpenWrt `25.12.7`** (`x86_64`, NanoPi, RPi, Qualcomm, MT7621/MT7622) | **Soportado compilando `generic-only`** | 19 parches universales | [`docs/08-portar-outros-dispositivos.md`](docs/08-portar-outros-dispositivos.md) y [`AGENTS.md`](AGENTS.md) |
 
 ### `apk update` / `apk add kmod-*` Nativo
 - **Paquetes userspace:** descargados nativamente desde el CDN oficial `downloads.openwrt.org/releases/25.12.6/` (`9.860` paquetes validados en vivo con 0 advertencias).
