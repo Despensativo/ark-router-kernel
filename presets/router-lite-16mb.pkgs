@@ -5,6 +5,8 @@ luci
 ca-bundle
 curl
 sqm-scripts
+kmod-sched
+kmod-sched-bpf
 kmod-sched-cake
 kmod-ifb
 kmod-sched-ctinfo

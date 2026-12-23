@@ -61,6 +61,7 @@ fi
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/backport" "$OWRT_DIR/target/linux/generic/backport-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/kernel-${LINUX_PATCHVER}/hack" "$OWRT_DIR/target/linux/generic/hack-${LINUX_PATCHVER}"
 copy_patch_dir "$REPO_DIR/patches/generic/mac80211/subsys" "$OWRT_DIR/package/kernel/mac80211/patches/subsys"
+copy_patch_dir "$REPO_DIR/patches/generic/mt76" "$OWRT_DIR/package/kernel/mt76/patches"
 
 # 2. Target-specific kernel patches & OpenWrt tree patches (e.g. target-filogic -> target/linux/mediatek/patches-6.12)
 case "$SCOPE" in

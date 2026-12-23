@@ -1,0 +1,499 @@
+From: ARK Router Lab <dev@ark-router.local>
+Subject: [PATCH v3 2/2] net: ethernet: mtk_eth_soc: universal Multi-Gigabit DSA QTX shaper and auto-BQL
+
+Upstream mtk_set_queue_speed() only handles SPEED_10, SPEED_100, and
+SPEED_1000, leaving SPEED_2500, SPEED_5000, and SPEED_10000 unhandled in
+default: break (so 2.5G and 5G DSA ports behind a 10G internal conduit on
+MT7988A Filogic 880 receive no QDMA egress pacing at all). In addition,
+programming 100% nominal L2 rate in MTK_QTX_SCH over-feeds downstream
+switch ports by ~1.3% because QDMA counts L2 bytes including the 4-byte
+MTK DSA tag without the 20-byte Ethernet L1 preamble/IFG + 4-byte FCS,
+triggering 802.3x pause storms while txq->dql.max_limit stays at
+DQL_MAX_LIMIT (~1.87 GB).
+
+Extend QDMA scheduler pacing and DSA conduit BQL across 10M / 100M / 1G /
+2.5G / 5G / 10G:
+
+1. Add mtk_qtx_rate_encode() (rate = MAN * 10^EXP kbps, 7-bit MAN 1..127,
+   EXP 0..7 on NETSYS v3 and 0..15 on NETSYS v2/MT7988) and wire
+   SPEED_2500, SPEED_5000, and SPEED_10000 in both NETSYS v3 and v2/MT7988
+   branches of mtk_set_queue_speed(). On 10G internal conduits (e.g.
+   MT7988A -> 2.5G/5G DSA port), nominal QDMA pacing now engages even at
+   dsa_qtx_margin_pct=0, while 10M/100M/1G and equal-speed conduits retain
+   exact stock behavior at default parameters.
+2. Add dsa_qtx_margin_pct (0644, default 0 = nominal/stock, validated to 0
+   or 50..100 with -EINVAL; 96% recommended to avoid ~1.3% L1/L2 framing
+   over-feed -> 10M: 9.6M [96,2], 100M: 96M [96,3], 1G: 960M [96,4],
+   2.5G: 2400M [24,5], 5G: 4800M [48,5], 10G: 9600M [96,5]), preserving
+   dsa_1g_max_mbps (validated to 0 or 100..1000) as a fine 1G override,
+   and unify speed selection in mtk_dsa_effective_qtx_speed().
+3. Record per-port negotiated DSA link speed in eth->dsa_port_speed[]
+   (clearing to 0 on carrier/link-down) and add dsa_bql_auto (0644,
+   default false) scaling txq->dql.max_limit on open, link change, and
+   parameter resync (<=10M: 16KB, 100M: 32KB, 1G: 64KB, 2.5G: 160KB,
+   5G: 320KB, >=10G: 640KB), without per-packet writes in mtk_tx_map() so
+   manual sysfs byte_queue_limits overrides remain respected.
+4. Track active struct mtk_eth instances on mtk_dsa_eth_list across
+   mtk_probe()/mtk_remove() and wire module_param_cb() setters via
+   list_empty_careful() + mtk_dsa_resync_all() for zero-flap runtime
+   updates.
+
+Signed-off-by: ARK Router Lab <dev@ark-router.local>
+---
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.h
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.h
+@@ -1414,6 +1414,8 @@
+ 	int				ip_align;
+ 
+ 	struct metadata_dst		*dsa_meta[MTK_MAX_DSA_PORTS];
++	u32				dsa_port_speed[MTK_MAX_DSA_PORTS];
++	struct list_head		dsa_list;
+ 
+ 	struct mtk_ppe			*ppe[3];
+ 	struct rhashtable		flow_table;
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -807,11 +807,139 @@
+ 	}
+ }
+ 
++#define MTK_DSA_BQL_MIN_BYTES	16384U
++
++static LIST_HEAD(mtk_dsa_eth_list);
++static DEFINE_MUTEX(mtk_dsa_eth_lock); /* serializes mtk_dsa_eth_list */
++
++static unsigned int dsa_bql_max_bytes;
++static bool dsa_bql_auto;
++static unsigned int dsa_1g_max_mbps;
++static unsigned int dsa_qtx_margin_pct;
++
++static bool mtk_is_dsa_txq(const struct net_device *dev, unsigned int idx)
++{
++	return netdev_uses_dsa(dev) &&
++	       idx >= 3 && idx < 3 + MTK_MAX_DSA_PORTS;
++}
++
++static unsigned int mtk_dsa_auto_bql_bytes(u32 speed)
++{
++	if (speed > 0 && speed <= SPEED_10)
++		return 16U * 1024U;
++	if (speed > 0 && speed <= SPEED_100)
++		return 32U * 1024U;
++	if (speed == 0 || speed <= SPEED_1000)
++		return 64U * 1024U;
++	if (speed <= SPEED_2500)
++		return 160U * 1024U;
++	if (speed <= SPEED_5000)
++		return 320U * 1024U;
++
++	return 640U * 1024U;
++}
++
++static void mtk_sync_dsa_txq_bql(struct mtk_eth *eth, struct net_device *dev,
++				 struct netdev_queue *txq, unsigned int idx)
++{
++	unsigned int cap, target;
++
++	if (!mtk_is_dsa_txq(dev, idx))
++		return;
++
++	cap = READ_ONCE(dsa_bql_max_bytes);
++	if (cap) {
++		target = max_t(unsigned int, cap, MTK_DSA_BQL_MIN_BYTES);
++	} else if (READ_ONCE(dsa_bql_auto)) {
++		u32 speed = READ_ONCE(eth->dsa_port_speed[idx - 3]);
++
++		target = mtk_dsa_auto_bql_bytes(speed);
++	} else {
++		target = DQL_MAX_LIMIT;
++	}
++
++	if (unlikely(READ_ONCE(txq->dql.max_limit) != target))
++		WRITE_ONCE(txq->dql.max_limit, target);
++}
++
++static void mtk_qtx_rate_encode(u32 kbps, u32 max_exp,
++				u32 *man_out, u32 *exp_out)
++{
++	u32 scale = 1, exp = 0, man;
++
++	while (exp < max_exp && DIV_ROUND_CLOSEST(kbps, scale) > 127U) {
++		scale *= 10U;
++		exp++;
++	}
++
++	man = DIV_ROUND_CLOSEST(kbps, scale);
++	while (exp < max_exp && man >= 10U && (man % 10U) == 0) {
++		man /= 10U;
++		exp++;
++	}
++
++	*man_out = clamp_t(u32, man, 1U, 127U);
++	*exp_out = exp;
++}
++
++static bool mtk_qtx_speed_params(unsigned int idx, int speed,
++				 u32 *kbps_out, u32 *weight_out)
++{
++	bool is_dsa = (idx >= 3 && idx < 3 + MTK_MAX_DSA_PORTS);
++	u32 kbps, weight;
++
++	switch (speed) {
++	case SPEED_10:
++		kbps = 10000U;
++		weight = 1U;
++		break;
++	case SPEED_100:
++		kbps = 100000U;
++		weight = 1U;
++		break;
++	case SPEED_1000:
++		kbps = 1000000U;
++		weight = 10U;
++		break;
++	case SPEED_2500:
++		kbps = 2500000U;
++		weight = 10U;
++		break;
++	case SPEED_5000:
++		kbps = 5000000U;
++		weight = 10U;
++		break;
++	case SPEED_10000:
++		kbps = 10000000U;
++		weight = 10U;
++		break;
++	default:
++		return false;
++	}
++
++	if (is_dsa) {
++		u32 mbps_1g = READ_ONCE(dsa_1g_max_mbps);
++		u32 margin = READ_ONCE(dsa_qtx_margin_pct);
++
++		if (speed == SPEED_1000 && mbps_1g) {
++			kbps = clamp_t(u32, mbps_1g, 100U, 1000U) * 1000U;
++		} else if (margin) {
++			u32 pct = clamp_t(u32, margin, 50U, 100U);
++
++			kbps = (kbps / 100U) * pct;
++		}
++	}
++
++	*kbps_out = kbps;
++	*weight_out = weight;
++	return true;
++}
++
+ static void mtk_set_queue_speed(struct mtk_eth *eth, unsigned int idx,
+ 				int speed)
+ {
+ 	const struct mtk_soc_data *soc = eth->soc;
+-	u32 ofs, val;
++	u32 ofs, val, kbps, weight, man, exp;
+ 
+ 	if (!MTK_HAS_CAPS(soc->caps, MTK_QDMA))
+ 		return;
+@@ -857,22 +985,18 @@
+ 		   (eth->soc->caps != MT7988_CAPS)) {
+ 		switch (speed) {
+ 		case SPEED_10:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN_V3 |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN_V3, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP_V3, 4) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT_V3, 1);
+-			break;
+ 		case SPEED_100:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN_V3 |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN_V3, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP_V3, 5) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT_V3, 1);
+-			break;
+ 		case SPEED_1000:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN_V3 |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN_V3, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP_V3, 6) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT_V3, 10);
++		case SPEED_2500:
++		case SPEED_5000:
++		case SPEED_10000:
++			if (mtk_qtx_speed_params(idx, speed, &kbps, &weight)) {
++				mtk_qtx_rate_encode(kbps, 7U, &man, &exp);
++				val |= MTK_QTX_SCH_MAX_RATE_EN_V3 |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN_V3, man) |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP_V3, exp) |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT_V3, weight);
++			}
+ 			break;
+ 		default:
+ 			break;
+@@ -880,22 +1004,18 @@
+ 	} else {
+ 		switch (speed) {
+ 		case SPEED_10:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP, 4) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT, 1);
+-			break;
+ 		case SPEED_100:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP, 5) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT, 1);
+-			break;
+ 		case SPEED_1000:
+-			val |= MTK_QTX_SCH_MAX_RATE_EN |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN, 1) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP, 6) |
+-			       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT, 10);
++		case SPEED_2500:
++		case SPEED_5000:
++		case SPEED_10000:
++			if (mtk_qtx_speed_params(idx, speed, &kbps, &weight)) {
++				mtk_qtx_rate_encode(kbps, 15U, &man, &exp);
++				val |= MTK_QTX_SCH_MAX_RATE_EN |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_MAN, man) |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_EXP, exp) |
++				       FIELD_PREP(MTK_QTX_SCH_MAX_RATE_WEIGHT, weight);
++			}
+ 			break;
+ 		default:
+ 			break;
+@@ -906,6 +1026,141 @@
+ 	mtk_w32(eth, val, soc->reg_map->qdma.qtx_sch + ofs);
+ }
+ 
++static u32 mtk_dsa_effective_qtx_speed(const struct mtk_mac *mac,
++				       u32 port_speed)
++{
++	u32 mbps_1g = READ_ONCE(dsa_1g_max_mbps);
++	u32 margin = READ_ONCE(dsa_qtx_margin_pct);
++
++	if (!port_speed || port_speed == ((__u32)-1))
++		return 0;
++
++	if ((port_speed == SPEED_1000 && mbps_1g > 0 && mbps_1g < 1000U) ||
++	    (margin >= 50U && margin < 100U))
++		return port_speed;
++
++	if (mac && mac->speed > 0 && (u32)mac->speed <= port_speed)
++		return 0;
++
++	return port_speed;
++}
++
++static noinline void mtk_dsa_resync_all(void)
++{
++	struct mtk_eth *eth;
++	unsigned int p;
++	int i;
++
++	/* Early-boot kernel cmdline parse_args() invokes module_param_cb
++	 * setters before RTNL/subsystems are initialized and before
++	 * mtk_probe() registers any instance; return immediately without
++	 * acquiring rtnl_lock().
++	 */
++	if (list_empty_careful(&mtk_dsa_eth_list))
++		return;
++
++	rtnl_lock();
++	mutex_lock(&mtk_dsa_eth_lock);
++	list_for_each_entry(eth, &mtk_dsa_eth_list, dsa_list) {
++		const struct mtk_mac *dsa_mac = NULL;
++
++		for (i = 0; i < MTK_MAX_DEVS; i++) {
++			struct net_device *dev = eth->netdev[i];
++
++			if (dev && netdev_uses_dsa(dev)) {
++				dsa_mac = netdev_priv(dev);
++				break;
++			}
++		}
++
++		for (p = 0; p < MTK_MAX_DSA_PORTS; p++) {
++			unsigned int qidx = p + 3;
++			u32 speed = READ_ONCE(eth->dsa_port_speed[p]);
++
++			if (speed > 0) {
++				u32 qspeed = mtk_dsa_effective_qtx_speed(dsa_mac,
++									 speed);
++
++				mtk_set_queue_speed(eth, qidx, qspeed);
++			}
++
++			for (i = 0; i < MTK_MAX_DEVS; i++) {
++				struct net_device *dev = eth->netdev[i];
++
++				if (dev && netdev_uses_dsa(dev) &&
++				    qidx < dev->num_tx_queues)
++					mtk_sync_dsa_txq_bql(eth, dev,
++							     netdev_get_tx_queue(dev, qidx),
++							     qidx);
++			}
++		}
++	}
++	mutex_unlock(&mtk_dsa_eth_lock);
++	rtnl_unlock();
++}
++
++static int mtk_dsa_param_set_uint(const char *val,
++				  const struct kernel_param *kp)
++{
++	unsigned int v;
++	int ret;
++
++	ret = kstrtouint(val, 0, &v);
++	if (ret)
++		return ret;
++
++	if (kp->arg == &dsa_qtx_margin_pct && v != 0 && (v < 50U || v > 100U))
++		return -EINVAL;
++
++	if (kp->arg == &dsa_1g_max_mbps && v != 0 && (v < 100U || v > 1000U))
++		return -EINVAL;
++
++	WRITE_ONCE(*(unsigned int *)kp->arg, v);
++	mtk_dsa_resync_all();
++	return 0;
++}
++
++static const struct kernel_param_ops mtk_dsa_param_uint_ops = {
++	.set = mtk_dsa_param_set_uint,
++	.get = param_get_uint,
++};
++
++static int mtk_dsa_param_set_bool(const char *val,
++				  const struct kernel_param *kp)
++{
++	int ret = param_set_bool(val, kp);
++
++	if (!ret)
++		mtk_dsa_resync_all();
++	return ret;
++}
++
++static const struct kernel_param_ops mtk_dsa_param_bool_ops = {
++	.flags = KERNEL_PARAM_OPS_FL_NOARG,
++	.set = mtk_dsa_param_set_bool,
++	.get = param_get_bool,
++};
++
++module_param_cb(dsa_bql_max_bytes, &mtk_dsa_param_uint_ops,
++		&dsa_bql_max_bytes, 0644);
++MODULE_PARM_DESC(dsa_bql_max_bytes,
++		 "Manual BQL max_limit cap in bytes on DSA conduit TX queues 3..9 (0: use dsa_bql_auto or DQL_MAX_LIMIT)");
++
++module_param_cb(dsa_bql_auto, &mtk_dsa_param_bool_ops,
++		&dsa_bql_auto, 0644);
++MODULE_PARM_DESC(dsa_bql_auto,
++		 "Auto-scale DSA conduit TX queue BQL max_limit by negotiated port speed (10M:16K .. 10G:640K)");
++
++module_param_cb(dsa_1g_max_mbps, &mtk_dsa_param_uint_ops,
++		&dsa_1g_max_mbps, 0644);
++MODULE_PARM_DESC(dsa_1g_max_mbps,
++		 "Fine QDMA MTK_QTX_SCH 1G DSA port ceiling in Mbps, 100..1000 (0: use dsa_qtx_margin_pct or stock)");
++
++module_param_cb(dsa_qtx_margin_pct, &mtk_dsa_param_uint_ops,
++		&dsa_qtx_margin_pct, 0644);
++MODULE_PARM_DESC(dsa_qtx_margin_pct,
++		 "Universal QDMA MTK_QTX_SCH DSA rate guard percentage, 50..100 across 10M..10G (0: stock 100%)");
++
+ static void mtk_gdm_mac_link_up(struct mtk_mac *mac,
+ 				struct phy_device *phy,
+ 				unsigned int mode, phy_interface_t interface,
+@@ -964,6 +1219,8 @@
+ 	if (mac->id == MTK_GMAC1_ID)
+ 		return;
+ 
++	mac->speed = speed;
++
+ 	/* Eliminate the interference(before link-up) caused by PHY noise */
+ 	mtk_m32(mac->hw, XMAC_LOGIC_RST, 0, MTK_XMAC_LOGIC_RST(mac->hw, mac->id));
+ 	mdelay(20);
+@@ -3832,18 +4089,34 @@
+ 	if (!dsa_user_dev_check(dev))
+ 		return NOTIFY_DONE;
+ 
+-	if (__ethtool_get_link_ksettings(dev, &s))
++	dp = dsa_port_from_netdev(dev);
++	if (dp->index >= MTK_MAX_DSA_PORTS ||
++	    dp->index + 3 >= MTK_QDMA_NUM_QUEUES)
+ 		return NOTIFY_DONE;
+ 
+-	if (s.base.speed == 0 || s.base.speed == ((__u32)-1))
++	if (!netif_carrier_ok(dev) || __ethtool_get_link_ksettings(dev, &s) ||
++	    s.base.speed == 0 || s.base.speed == ((__u32)-1)) {
++		unsigned int qidx = dp->index + 3;
++
++		WRITE_ONCE(eth->dsa_port_speed[dp->index], 0);
++		if (qidx < ldev->num_tx_queues)
++			mtk_sync_dsa_txq_bql(eth, ldev,
++					     netdev_get_tx_queue(ldev, qidx),
++					     qidx);
+ 		return NOTIFY_DONE;
++	}
+ 
+-	dp = dsa_port_from_netdev(dev);
+-	if (dp->index >= MTK_QDMA_NUM_QUEUES)
+-		return NOTIFY_DONE;
++	{
++		unsigned int qidx = dp->index + 3;
++
++		WRITE_ONCE(eth->dsa_port_speed[dp->index], s.base.speed);
++		if (qidx < ldev->num_tx_queues)
++			mtk_sync_dsa_txq_bql(eth, ldev,
++					     netdev_get_tx_queue(ldev, qidx),
++					     qidx);
++	}
+ 
+-	if (mac->speed > 0 && mac->speed <= s.base.speed)
+-		s.base.speed = 0;
++	s.base.speed = mtk_dsa_effective_qtx_speed(mac, s.base.speed);
+ 
+ 	mtk_set_queue_speed(eth, dp->index + 3, s.base.speed);
+ 
+@@ -3929,6 +4202,13 @@
+ 		refcount_inc(&eth->dma_refcnt);
+ 	}
+ 
++	if (netdev_uses_dsa(dev)) {
++		for (i = 3; i < min_t(int, dev->num_tx_queues,
++				      3 + MTK_MAX_DSA_PORTS); i++)
++			mtk_sync_dsa_txq_bql(eth, dev,
++					     netdev_get_tx_queue(dev, i), i);
++	}
++
+ 	phylink_start(mac->phylink);
+ 	netif_tx_start_all_queues(dev);
+ 
+@@ -5591,6 +5871,7 @@
+ 	spin_lock_init(&eth->tx_irq_lock);
+ 	spin_lock_init(&eth->rx_irq_lock);
+ 	spin_lock_init(&eth->dim_lock);
++	INIT_LIST_HEAD(&eth->dsa_list);
+ 
+ 	eth->rx_dim.mode = DIM_CQ_PERIOD_MODE_START_FROM_EQE;
+ 	INIT_WORK(&eth->rx_dim.work, mtk_dim_rx);
+@@ -5828,6 +6109,10 @@
+ 				   eth->netdev[i]->base_addr, eth->irq[MTK_FE_IRQ_SHARED]);
+ 	}
+ 
++	mutex_lock(&mtk_dsa_eth_lock);
++	list_add_tail(&eth->dsa_list, &mtk_dsa_eth_list);
++	mutex_unlock(&mtk_dsa_eth_lock);
++
+ 	platform_set_drvdata(pdev, eth);
+ 	schedule_delayed_work(&eth->reset.monitor_work,
+ 			      MTK_DMA_MONITOR_TIMEOUT);
+@@ -5867,6 +6152,10 @@
+ 	struct mtk_mac *mac;
+ 	int i;
+ 
++	mutex_lock(&mtk_dsa_eth_lock);
++	list_del_init(&eth->dsa_list);
++	mutex_unlock(&mtk_dsa_eth_lock);
++
+ 	/* stop all devices to make sure that dma is properly shut down */
+ 	for (i = 0; i < MTK_MAX_DEVS; i++) {
+ 		if (!eth->netdev[i])

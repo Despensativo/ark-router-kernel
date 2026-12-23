@@ -1,11 +1,11 @@
 # Preset: w6x-73-1-complete — 100% mirror of live 192.168.73.1 (Acer Predator W6x)
 # Keeps every service & package installed on 73.1 so sysupgrade preserves 100% functionality.
+# Generic attendedsysupgrade/owut excluded to prevent overwriting ARK Kernel/Shaper/Cone with vanilla OpenWrt.
 -wpad-basic-mbedtls
 wpad-mbedtls
 luci
 luci-ssl
 luci-app-aria2
-luci-app-attendedsysupgrade
 luci-app-ksmbd
 luci-app-mwan3
 luci-app-nlbwmon
@@ -27,6 +27,8 @@ sqm-scripts
 kmod-sched
 kmod-sched-cake
 kmod-sched-bpf
+kmod-sched-flower
+kmod-sched-act-vlan
 kmod-sched-act-police
 kmod-ifb
 kmod-sched-ctinfo
@@ -51,6 +53,7 @@ adguardhome
 aria2
 aria2-openssl
 ariang
+bridger
 https-dns-proxy
 mwan3
 irqbalance
@@ -68,5 +71,3 @@ msmtp
 etherwake
 qrencode
 ucode-mod-socket
-owut
-attendedsysupgrade-common

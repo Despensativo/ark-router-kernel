@@ -19,6 +19,15 @@ patches:
       file_exists_in_upstream: target/linux/generic/backport-6.12/650-v7.2-net-pppoe-implement-GRO-GSO-support.patch
       expected_release: 26.x-or-6.18
 
+  - id: 651-pppoe-mq-lockless
+    scope: generic
+    kind: kernel-hack
+    src: patches/generic/kernel-6.12/hack/651-net-ppp-multiqueue-lockless-pppoe-direct-xmit.patch
+    dest: target/linux/generic/hack-6.12/651-net-ppp-multiqueue-lockless-pppoe-direct-xmit.patch
+    origin: ARK Router Lab ark7 v2 (multi-queue TX auto 1..4 by online CPUs + opt-in fast_direct_xmit single-pass RCU-BH PPPoE direct_xmit + per-CPU tx_dropped/ethtool -S + KCSAN WRITE_ONCE + slow_xmit_busy anti-TOCTOU)
+    retire_when:
+      expected_release: upstream-netdev-ppp
+
   - id: 701-03-cake-mq
     scope: generic
     kind: kernel-backport
@@ -181,7 +190,7 @@ patches:
     kind: kernel-hack
     src: patches/generic/kernel-6.12/hack/999-999-ark-kernel-caps-sysfs.patch
     dest: target/linux/generic/hack-6.12/999-999-ark-kernel-caps-sysfs.patch
-    origin: ARK Router (read-only /sys/kernel/ark_caps ark_rev=6 cake_timer_slack=1 fail-closed runtime capability contract)
+    origin: ARK Router Lab (read-only /sys/kernel/ark_caps ark_rev=7 pppoe_mq_lockless=1 mtk_tx_dim_cap=1 mtk_dsa_multigig_guard=1 fail-closed runtime capability contract)
     retire_when:
       expected_release: never
 
@@ -219,6 +228,24 @@ patches:
     src: patches/target-filogic/kernel-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch
     dest: target/linux/mediatek/patches-6.12/999-9915-net-ethernet-mtk_eth_soc-non-dsa-wan-tx-queues.patch
     origin: ARK Linux 6.12 port inspired by pesa1234 999-9915 (4 dedicated high QDMA TX queues 12..15 / 8..11 above DSA 3..7)
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 999-9920-mtk-tx-dim-max-us
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/999-9920-net-ethernet-mtk_eth_soc-cap-the-TX-interrupt-delay.patch
+    dest: target/linux/mediatek/patches-6.12/999-9920-net-ethernet-mtk_eth_soc-cap-the-TX-interrupt-delay.patch
+    origin: ARK Router Lab ark7 (runtime module_param tx_dim_max_us cap on QDMA TX DIM coalescing; default 0=upstream stock)
+    retire_when:
+      expected_release: upstream-mtk
+
+  - id: 999-9921-mtk-dsa-multigig-guard
+    scope: target-filogic
+    kind: target-kernel
+    src: patches/target-filogic/kernel-6.12/999-9921-net-ethernet-mtk_eth_soc-dsa-conduit-bql-and-qtx-rate-guard.patch
+    dest: target/linux/mediatek/patches-6.12/999-9921-net-ethernet-mtk_eth_soc-dsa-conduit-bql-and-qtx-rate-guard.patch
+    origin: ARK Router Lab ark7 v2 (universal 10M..10G MTK_QTX_SCH rate encoder + dsa_qtx_margin_pct + dsa_bql_auto + live module_param_cb mtk_dsa_resync_all; default 0/false=upstream stock)
     retire_when:
       expected_release: upstream-mtk
 
@@ -276,3 +303,130 @@ patches:
     origin: ARK Router (OpenWrt generic/config-6.12 defaults HZ=100/PREEMPT_NONE; Config-kernel.in has no KERNEL_HZ_250/KERNEL_PREEMPT_VOLUNTARY; override lowers netdev_budget_usecs floor 20000->8000 us; opt-out via ARK_KERNEL_HZ250=0)
     retire_when:
       expected_release: never
+
+  # --- Generic mt76 Wi-Fi Surgical Tier-1 Queue (08-mt76-wifi-lab, 15/15 clean over OpenWrt 25.12.7 + 98 stock patches) ---
+  - id: mt76-0401-clock-leak
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0401-mt7915-fix-clock-leak-in-mt798x_wmac_init.patch
+    dest: package/kernel/mt76/patches/0401-mt7915-fix-clock-leak-in-mt798x_wmac_init.patch
+    origin: openwrt/mt76 55a6506484a2 (mt7915 devm_clk_get_enabled)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0403-twt-stats-mutex
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0403-mt7915-read-twt_list-under-mutex-in-twt_stats.patch
+    dest: package/kernel/mt76/patches/0403-mt7915-read-twt_list-under-mutex-in-twt_stats.patch
+    origin: openwrt/mt76 8db5c6ac4c
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0404-global-wcid-reset
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0404-mt7915-publish-global-wcid-again-after-full-reset.patch
+    dest: package/kernel/mt76/patches/0404-mt7915-publish-global-wcid-again-after-full-reset.patch
+    origin: openwrt/mt76 de22bbe17a
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0405-mt7981-group-cal-bounds
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0405-mt7915-send-mt7981-only-group-units-its-fw-holds.patch
+    dest: package/kernel/mt76/patches/0405-mt7915-send-mt7981-only-group-units-its-fw-holds.patch
+    origin: openwrt/mt76 fbf0178cf22c (prevents 50 KiB MT7981 firmware RAM overwrite on boot)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0406-twt-div64
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0406-mt7915-divide-by-full-TWT-wake-interval.patch
+    dest: package/kernel/mt76/patches/0406-mt7915-divide-by-full-TWT-wake-interval.patch
+    origin: openwrt/mt76 4c48a17395a5 (anti-DoS div0 via TWT Setup)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0407-rc-work-mutex
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0407-mt7915-hold-device-mutex-in-rate-control-work.patch
+    dest: package/kernel/mt76/patches/0407-mt7915-hold-device-mutex-in-rate-control-work.patch
+    origin: openwrt/mt76 7cd810f7ff53
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0408-sta-regd-mutex
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0408-mt7915-hold-device-mutex-in-sta-and-regd-updates.patch
+    dest: package/kernel/mt76/patches/0408-mt7915-hold-device-mutex-in-sta-and-regd-updates.patch
+    origin: openwrt/mt76 62548d226ed4
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0410-he160-bf-cols
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0410-mt7915-keep-BF-column-count-within-row-count.patch
+    dest: package/kernel/mt76/patches/0410-mt7915-keep-BF-column-count-within-row-count.patch
+    origin: openwrt/mt76 3aa62cede950 (HE160 beamforming profile fix)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0411-mask-ldpc-bits
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0411-mt7915-mask-LDPC-bits-of-STA_REC_HT-and-STA_REC_VHT.patch
+    dest: package/kernel/mt76/patches/0411-mt7915-mask-LDPC-bits-of-STA_REC_HT-and-STA_REC_VHT.patch
+    origin: openwrt/mt76 67cceaade0ca
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0412-wed-rx-reorder
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0412-mt76-reorder-RX-frames-when-WED-does-not-handle-RX.patch
+    dest: package/kernel/mt76/patches/0412-mt76-reorder-RX-frames-when-WED-does-not-handle-RX.patch
+    origin: openwrt/mt76 eca8d9cd0d21
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0413-frag0-eth-hdr
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0413-mt76-connac-drop-first-fragment-without-eth-hdr.patch
+    dest: package/kernel/mt76/patches/0413-mt76-connac-drop-first-fragment-without-eth-hdr.patch
+    origin: openwrt/mt76 025dd5b2d91a (Cc: stable anti-panic)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0414-rx-hdr-gap
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0414-mt7915-drop-RX-frame-with-hdr-gap-past-end.patch
+    dest: package/kernel/mt76/patches/0414-mt7915-drop-RX-frame-with-hdr-gap-past-end.patch
+    origin: openwrt/mt76 b44e6b269c85 (Cc: stable anti-panic)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0415-txs-oob-read
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0415-mt7915-fix-out-of-bounds-read-in-mac_add_txs.patch
+    dest: package/kernel/mt76/patches/0415-mt7915-fix-out-of-bounds-read-in-mac_add_txs.patch
+    origin: openwrt/mt76 7311c39c7bf0 (TXS skb_headlen bounds fix)
+    retire_when:
+      expected_release: 26.x
+
+  - id: mt76-0416-tx-null-wcid
+    scope: generic
+    kind: mt76-driver
+    src: patches/generic/mt76/0416-mt76-fix-possible-NULL-access-in-mt76_tx.patch
+    dest: package/kernel/mt76/patches/0416-mt76-fix-possible-NULL-access-in-mt76_tx.patch
+    origin: openwrt/mt76 2ca4d4280cdd
+    retire_when:
+      expected_release: 26.x

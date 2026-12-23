@@ -1,0 +1,44 @@
+From: ARK Router Lab <dev@ark-router.local>
+Subject: [PATCH 1/2] net: ethernet: mtk_eth_soc: cap the TX interrupt delay
+
+Adaptive TX moderation (net_dim) can hold TX completion interrupts back
+for up to 256 us (260 us in 20 us hardware steps). Under 2.5G -> 1G DSA
+conduit traffic, delayed TX completions inflate BQL limits and delay
+qdisc wakeups.
+
+Add module parameter tx_dim_max_us (0644, default 0 = upstream net_dim
+choice) mirroring rx_dim_max_us so operators can bound TX completion
+coalescing at runtime without recompiling.
+
+Signed-off-by: ARK Router Lab <dev@ark-router.local>
+---
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -4166,16 +4166,27 @@
+ 	dim->state = DIM_START_MEASURE;
+ }
+ 
++/* Cap adaptive TX completion moderation (net_dim) delay in us.
++ * Holding TX completion interrupts up to 256 us inflates BQL limits and
++ * delays qdisc wakeup under 2.5G -> 1G DSA conduit bursts. 0: upstream.
++ */
++static unsigned int tx_dim_max_us;
++module_param(tx_dim_max_us, uint, 0644);
++MODULE_PARM_DESC(tx_dim_max_us, "Maximum TX interrupt moderation delay in us (0: as net_dim picks)");
++
+ static void mtk_dim_tx(struct work_struct *work)
+ {
+ 	struct dim *dim = container_of(work, struct dim, work);
+ 	struct mtk_eth *eth = container_of(dim, struct mtk_eth, tx_dim);
+ 	const struct mtk_reg_map *reg_map = eth->soc->reg_map;
++	unsigned int cap = READ_ONCE(tx_dim_max_us);
+ 	struct dim_cq_moder cur_profile;
+ 	u32 val, cur;
+ 
+ 	cur_profile = net_dim_get_tx_moderation(eth->tx_dim.mode,
+ 						dim->profile_ix);
++	if (cap && cur_profile.usec > cap)
++		cur_profile.usec = cap;
+ 	spin_lock_bh(&eth->dim_lock);
+ 
+ 	val = mtk_r32(eth, reg_map->pdma.delay_irq);

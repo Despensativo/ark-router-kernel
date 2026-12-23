@@ -8,7 +8,8 @@ CONFIG_TARGET_mediatek_filogic_DEVICE_cudy_wr3000-v1=y
 # CONFIG_TARGET_MULTI_PROFILE is not set
 # CONFIG_TARGET_ALL_PROFILES is not set
 # CONFIG_TARGET_PER_DEVICE_ROOTFS is not set
-# CONFIG_ALL_KMODS is not set
+# Build ALL kmods (~1,106 .apk) into external signed feed without adding 1 byte to 13 MiB SquashFS /rom
+CONFIG_ALL_KMODS=y
 # CONFIG_ALL_NONSHARED is not set
 # CONFIG_BUILDBOT is not set
 # CONFIG_COLLECT_KERNEL_DEBUG is not set
@@ -54,35 +55,16 @@ CONFIG_PACKAGE_kmod-nft-core=m
 CONFIG_PACKAGE_kmod-nft-nat=m
 CONFIG_PACKAGE_kmod-nft-fib=m
 CONFIG_PACKAGE_kmod-nft-offload=m
-CONFIG_PACKAGE_kmod-nft-compat=m
 CONFIG_PACKAGE_kmod-nf-conntrack-netlink=m
-CONFIG_PACKAGE_kmod-ipt-conntrack=m
-CONFIG_PACKAGE_kmod-ipt-conntrack-extra=m
-CONFIG_PACKAGE_kmod-ipt-ipopt=m
-CONFIG_PACKAGE_kmod-ipt-ipset=m
-CONFIG_PACKAGE_kmod-ipt-nat=m
-CONFIG_PACKAGE_kmod-ipt-raw=m
-CONFIG_PACKAGE_kmod-ip6tables=m
-CONFIG_PACKAGE_kmod-nf-ipt6=m
 CONFIG_PACKAGE_kmod-tcp-bbr=m
 CONFIG_PACKAGE_kmod-zram=m
 CONFIG_PACKAGE_kmod-tun=m
 CONFIG_PACKAGE_kmod-wireguard=m
 CONFIG_PACKAGE_kmod-macvlan=m
 
-# Target-specific non-kmod libraries/tools required by luci-app-ark-router (Lite) + mwan3 + SQM + WireGuard
+# Target-specific non-kmod libraries/tools required by luci-app-ark-router (Lite pure nftables) + tc-full + SQM + WireGuard
 CONFIG_PACKAGE_librt=m
 CONFIG_PACKAGE_libpthread=m
 CONFIG_PACKAGE_libatomic=m
 CONFIG_PACKAGE_libstdcpp=m
 CONFIG_PACKAGE_libxtables=m
-CONFIG_PACKAGE_libip4tc=m
-CONFIG_PACKAGE_libip6tc=m
-CONFIG_PACKAGE_libiptext=m
-CONFIG_PACKAGE_libiptext-nft=m
-CONFIG_PACKAGE_libiptext6=m
-CONFIG_PACKAGE_xtables-nft=m
-CONFIG_PACKAGE_iptables-nft=m
-CONFIG_PACKAGE_ip6tables-nft=m
-CONFIG_PACKAGE_iptables-mod-conntrack-extra=m
-CONFIG_PACKAGE_iptables-mod-ipopt=m

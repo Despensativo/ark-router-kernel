@@ -274,6 +274,21 @@ if [ "${ARK_KERNEL_REV}" = "ark4" ]; then
 - **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=4\`, \`btf=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\`."
 			;;
 	esac
+elif [ "${ARK_KERNEL_REV}" = "ark7" ]; then
+	case "$REL_TAG" in
+		*wr3000*)
+			_rel_notes_highlights="### Highlights (\`ark7\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`16 MB SPI-NOR\`, \`BTF=n\`, \`ARK Router v3.0.0\`)
+- **31 surgical kernel patches (19 generic + 12 Filogic) + 14 \`mt76 -r5\` Wi-Fi 6 stability patches** (\`0 fuzz / 0 rejects\`): adds \`651\` (lockless 4Q PPPoE + direct xmit), \`999-9920\` (\`mtk_eth_soc\` TX DIM cap), \`999-9921\` (DSA conduit BQL + \`q_tx_sch\` multi-gig guard), and full \`mt76 -r5\` Wi-Fi 6 patch set.
+- **16 MB SPI-NOR safe budget (\`BTF=n\`, pure \`nftables\`)**: \`CONFIG_ALL_KMODS=y\` signed kmod feed (including \`sch_fq.ko\`), zero legacy \`mwan3\`/\`iptables\`/\`owut\` bloat, \`ARK Router v3.0.0\` Dual-Role (Main Router OR AP Satellite) + \`ark-shaperd\` v2 + \`ark-coned\` v1.0 bundled cleanly with \`>= 2.0 MiB\` projected \`/overlay\` free.
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=7\`, \`pppoe_mq_lockless=1\`, \`mtk_tx_dim_cap=1\`, \`mtk_dsa_multigig_guard=1\`, \`cake_mq_tin_fix=1\`, \`cake_timer_slack=1\`, \`spi_mt65xx_fix=1\`, \`hz_250=1\`, \`preempt_voluntary=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\` (no \`btf=1\` on 16 MB SPI-NOR)."
+			;;
+		*)
+			_rel_notes_highlights="### Highlights (\`ark7\` — OpenWrt \`v25.12.7\` / Linux \`6.12.122\`, \`BTF=y\` + \`ARK Shaper v2\` + \`ARK Cone v1.0\` + \`ARK Router v3.0.0 Full\`)
+- **31 surgical kernel patches (19 generic + 12 Filogic) + 14 \`mt76 -r5\` Wi-Fi 6 stability patches** (\`0 fuzz / 0 rejects\`): adds \`651\` (lockless 4Q PPPoE + direct xmit), \`999-9920\` (\`mtk_eth_soc\` TX DIM cap), \`999-9921\` (DSA conduit BQL + \`q_tx_sch\` multi-gig guard), and full \`mt76 -r5\` Wi-Fi 6 patch set on top of \`ark6\` (\`701-08..10\`, \`995-06\`, \`HZ=250\` + \`PREEMPT_VOLUNTARY\`).
+- **Complete \`v3.0.0\` Ecosystem Bundled in \`/rom\`**: **\`ARK Router v3.0.0 Full\`** (UI v3 Turbo, 5-chunk lazy load, batch RPC, 7,518-key triple i18n) + **\`ARK Shaper v2\`** (eBPF TCX + EDT \`sch_fq\` + Rust \`ark-shaperd\`) + **\`ARK Cone v1.0\`** (Full Cone NAT + UPnP/NAT-PMP/PCP + Anti-Sweep Rust \`ark-coned\`) + **\`einat v0.2.0\`** (\`BTF=y\`).
+- **Sysfs capability export**: \`/sys/kernel/ark_caps\` reports \`ark_rev=7\`, \`btf=1\`, \`pppoe_mq_lockless=1\`, \`mtk_tx_dim_cap=1\`, \`mtk_dsa_multigig_guard=1\`, \`cake_mq_tin_fix=1\`, \`cake_timer_slack=1\`, \`spi_mt65xx_fix=1\`, \`hz_250=1\`, \`preempt_voluntary=1\`, \`pppoe_gso_650=1\`, \`fraglist_truesize_729=1\`, \`mtk_wed_dfree_738=1\`."
+			;;
+	esac
 elif [ "${ARK_KERNEL_REV}" = "ark6" ]; then
 	case "$REL_TAG" in
 		*wr3000*)
@@ -314,9 +329,10 @@ wget -qO- ${FEED_BASE}/check.sh | sh
 \`\`\`
 Checks exact \`board_name\` (\`-stock\` vs \`-ubootmod\` anti-brick guard), OpenWrt release, free \`/tmp\` & \`/overlay\`, TLS to the signed kmod feed, and audits **every \`kmod-*\` currently installed on your router** against this release's \`kmods-list.txt\`.
 
-### 2. Included Patches (29 surgical patches — 19 generic + 10 Filogic)
-- **Generic (all OpenWrt 25.12 targets)**: PPPoE GRO+GSO (\`650-v7.2\`), \`cake_mq\` on \`ifb*\` + tin-override fix + cached shaper timer slack + per-tin \`prandom\` (\`701-03..10\`), flowtable \`MAXACK\`/\`CLOSING\` (\`703-01/02\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`), DSA NAPI (\`999-723\`), fraglist \`truesize\` reclaim (\`999-729\`), 802.11r/WPA3 \`PR #23181\` (\`400-wifi-mac80211\`), \`/sys/kernel/ark_caps\` (\`999-999\`, \`ark_rev=6\`, \`cake_timer_slack=1\`).
-- **Filogic-only**: \`-mtune=cortex-a53\`, \`HZ=250\` + \`PREEMPT_VOLUNTARY\` (\`001-filogic-hz250-preempt-voluntary\`), \`spi-mt65xx\` timeout race fix (\`995-06\`), \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, 0-fuzz, kept at \`0\`), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-04\`, \`995-05\` / \`738-v7.5\`).
+### 2. Included Patches (31 surgical kernel patches + 14 \`mt76 -r5\` Wi-Fi 6 patches)
+- **Generic (19 patches — all OpenWrt 25.12 targets)**: PPPoE GRO+GSO (\`650-v7.2\`), **lockless 4Q PPPoE + direct xmit (\`651\`)**, \`cake_mq\` on \`ifb*\` + tin-override fix + cached shaper timer slack + per-tin \`prandom\` (\`701-03..10\`), flowtable \`MAXACK\`/\`CLOSING\` (\`703-01/02\`), SFO post-\`ifb\` + \`direct_xmit\` (\`999-714..717\`), DSA NAPI (\`999-723\`), fraglist \`truesize\` reclaim (\`999-729\`), \`/sys/kernel/ark_caps\` (\`999-999\`, \`ark_rev=7\`, \`pppoe_mq_lockless=1\`, \`mtk_tx_dim_cap=1\`, \`mtk_dsa_multigig_guard=1\`).
+- **Filogic-only (12 patches)**: \`HZ=250\` + \`PREEMPT_VOLUNTARY\` (\`001-filogic-hz250-preempt-voluntary\`), \`spi-mt65xx\` timeout race fix (\`995-06\`), \`mtk_eth_soc\` 4-queue WAN TX (\`999-9915\`), **TX DIM cap (\`999-9920\`)**, **DSA conduit BQL + \`q_tx_sch\` multi-gig guard (\`999-9921\`)**, DMA RX (\`990-11..13\`), \`rx_dim_max_us\` (\`990-14\`, 0-fuzz, kept at \`0\`), \`dsa_gro\` (\`990-19\`, \`-81%\` Core 3 \`NET_RX\`), \`mtk_wed\` (\`995-04\`, \`995-05\` / \`738-v7.5\`).
+- **Wi-Fi 6 \`mt76 -r5\` (14 stability patches)**: \`0401\`, \`0403..0408\`, \`0410..0416\` (clock leak fix, TWT/mutex/rate-control/regd locking, BF/LDPC masks, RX reorder & bounds fixes).
 - **Retired in \`ark4\` (merged upstream in \`v25.12.7\` / \`6.12.122\`)**: \`625-v7.4-pppoe\`, \`001-sysupgrade\`, \`995-01..03\`.
 
 ### 3. Missing a \`kmod-*\` or Different Router?

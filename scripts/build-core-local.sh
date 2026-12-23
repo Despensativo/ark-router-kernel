@@ -83,40 +83,42 @@ if [ "$(uname -s)" != "Linux" ] && [ "${ARK_INSIDE_CONTAINER:-0}" != "1" ]; then
 	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR" ]; then
 		LOCAL_APK_MOUNT="$ARK_LOCAL_APK_DIR"
 	fi
+	EXTRA_FILES_MOUNT=""
+	if [ -n "${ARK_EXTRA_FILES_DIR:-}" ] && [ -d "$ARK_EXTRA_FILES_DIR" ]; then
+		EXTRA_FILES_MOUNT="$ARK_EXTRA_FILES_DIR"
+	fi
 
 	echo "[INFO] Launching offline OpenWrt build in case-sensitive volume (ark-kernel-work-vol) ..."
 	TTY_FLAG=""
 	[ -t 0 ] && [ -t 1 ] && TTY_FLAG="-t"
+	set -- \
+		-e ARK_INSIDE_CONTAINER=1 \
+		-e ARK_RELEASE_TAG="$REL_TAG" \
+		-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
+		-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
+		-e ARK_KERNEL_HZ250="${ARK_KERNEL_HZ250:-1}" \
+		-e ARK_EMBED_LOCAL_KMOD_FEED="${ARK_EMBED_LOCAL_KMOD_FEED:-1}" \
+		-e ARK_BUNDLE_LEGACY_EINAT="${ARK_BUNDLE_LEGACY_EINAT:-0}" \
+		-v "$REPO_DIR:/repo:ro" \
+		-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
+		-v "$REPO_DIR/out:/out" \
+		-v ark-kernel-work-vol:/work \
+		-v ark-kernel-ccache-vol:/ccache
 	if [ -n "$LOCAL_APK_MOUNT" ]; then
+		set -- "$@" -e ARK_LOCAL_APK_DIR=/ark-apks -v "$LOCAL_APK_MOUNT:/ark-apks:ro"
+	fi
+	if [ -n "$EXTRA_FILES_MOUNT" ]; then
+		set -- "$@" -e ARK_EXTRA_FILES_DIR=/extra-files -v "$EXTRA_FILES_MOUNT:/extra-files:ro"
+	fi
+	if [ -n "${ARK_MT76_FW_DIR:-}" ] && [ -d "$ARK_MT76_FW_DIR" ]; then
+		set -- "$@" -e ARK_MT76_FW_DIR=/mt76-fw -v "$ARK_MT76_FW_DIR:/mt76-fw:ro"
+	fi
+	if [ "$INCLUDE_ARK_UI" = "0" ]; then
 		# shellcheck disable=SC2086
-		exec "$CTR" run --rm $TTY_FLAG \
-			-e ARK_INSIDE_CONTAINER=1 \
-			-e ARK_RELEASE_TAG="$REL_TAG" \
-			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
-			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
-			-e ARK_KERNEL_HZ250="${ARK_KERNEL_HZ250:-1}" \
-			-e ARK_LOCAL_APK_DIR=/ark-apks \
-			-v "$REPO_DIR:/repo:ro" \
-			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
-			-v "$LOCAL_APK_MOUNT:/ark-apks:ro" \
-			-v "$REPO_DIR/out:/out" \
-			-v ark-kernel-work-vol:/work \
-			-v ark-kernel-ccache-vol:/ccache \
-			ark-kernel-builder:24.04 "$@"
+		exec "$CTR" run --rm $TTY_FLAG "$@" ark-kernel-builder:24.04 sh /repo/scripts/build-core-local.sh "$MODE" --no-ark-ui
 	else
 		# shellcheck disable=SC2086
-		exec "$CTR" run --rm $TTY_FLAG \
-			-e ARK_INSIDE_CONTAINER=1 \
-			-e ARK_RELEASE_TAG="$REL_TAG" \
-			-e ARK_KMOD_FEED_BASE_OVERRIDE="$FEED_BASE" \
-			-e ARK_SKIP_16MB="${ARK_SKIP_16MB:-0}" \
-			-e ARK_KERNEL_HZ250="${ARK_KERNEL_HZ250:-1}" \
-			-v "$REPO_DIR:/repo:ro" \
-			-v "$PRIV_KEY:/run/secrets/private-key.pem:ro" \
-			-v "$REPO_DIR/out:/out" \
-			-v ark-kernel-work-vol:/work \
-			-v ark-kernel-ccache-vol:/ccache \
-			ark-kernel-builder:24.04 "$@"
+		exec "$CTR" run --rm $TTY_FLAG "$@" ark-kernel-builder:24.04 sh /repo/scripts/build-core-local.sh "$MODE"
 	fi
 fi
 
@@ -147,7 +149,7 @@ if [ -n "${OPENWRT_SHA:-}" ] && [ "$ACTUAL_SHA" != "$OPENWRT_SHA" ]; then
 	exit 1
 fi
 git -C "$OWRT_DIR" checkout -- .
-git -C "$OWRT_DIR" clean -fd package/base-files package/kernel/mac80211/patches/subsys "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
+git -C "$OWRT_DIR" clean -fd package/base-files package/kernel/mac80211/patches/subsys package/kernel/mt76/patches package/kernel/mt76/ark-fw-20260515 "target/linux/generic/backport-${LINUX_PATCHVER}" "target/linux/generic/hack-${LINUX_PATCHVER}" "target/linux/mediatek/patches-${LINUX_PATCHVER}" >/dev/null 2>&1 || true
 # Guard against historical umask 077 checkouts/builds that leave /sbin, /bin or /etc 0700 inside base-files.apk (breaks ubusd on boot!)
 if { [ -d "$OWRT_DIR/package/base-files/files/sbin" ] && [ "$(stat -c '%a' "$OWRT_DIR/package/base-files/files/sbin" 2>/dev/null || echo 755)" != "755" ]; } \
 	|| find "$OWRT_DIR/package/base-files/files" -type d -perm 700 2>/dev/null | grep -q .; then
@@ -169,6 +171,51 @@ done
 
 echo "=== [2/6] Applying ARK Router Kernel surgical patch queue ==="
 sh "$REPO_RO/scripts/apply-patches.sh" "$OWRT_DIR" target-filogic
+
+if [ -n "${ARK_MT76_FW_DIR:-}" ] && [ -d "$ARK_MT76_FW_DIR" ]; then
+	echo "[OK] Staging mt76 20260515 Wi-Fi firmware blobs from $ARK_MT76_FW_DIR ..."
+	mkdir -p "$OWRT_DIR/package/kernel/mt76/ark-fw-20260515"
+	cp -f "$ARK_MT76_FW_DIR"/mt798*.bin "$OWRT_DIR/package/kernel/mt76/ark-fw-20260515/"
+	sed -i 's/^PKG_RELEASE:=4$/PKG_RELEASE:=5/' "$OWRT_DIR/package/kernel/mt76/Makefile"
+	grep -q '^PKG_RELEASE:=5$' "$OWRT_DIR/package/kernel/mt76/Makefile" || {
+		echo "FATAL: Failed to bump mt76 PKG_RELEASE to 5!" >&2
+		exit 1
+	}
+	python3 - "$OWRT_DIR/package/kernel/mt76/Makefile" <<'PYMT'
+import sys
+path = sys.argv[1]
+txt = open(path, "r", encoding="utf-8").read()
+pairs = [
+    (
+        "define KernelPackage/mt7981-firmware/install\n",
+        "\tcp -f $(CURDIR)/ark-fw-20260515/mt7981_*.bin $(1)/lib/firmware/mediatek/\n",
+    ),
+    (
+        "define KernelPackage/mt7986-firmware/install\n",
+        "\tcp -f $(CURDIR)/ark-fw-20260515/mt7986_*.bin $(1)/lib/firmware/mediatek/\n",
+    ),
+]
+for header, inject in pairs:
+    idx = txt.find(header)
+    if idx < 0:
+        raise SystemExit(f"FATAL: missing {header.strip()} in mt76/Makefile")
+    end_idx = txt.find("\nendef", idx)
+    if end_idx < 0:
+        raise SystemExit(f"FATAL: missing endef after {header.strip()}")
+    if inject not in txt[idx:end_idx]:
+        txt = txt[:end_idx] + "\n" + inject.rstrip("\n") + txt[end_idx:]
+open(path, "w", encoding="utf-8").write(txt)
+PYMT
+	MT76_STAMP="$( (cat "$OWRT_DIR/package/kernel/mt76/Makefile"; sha256sum "$OWRT_DIR"/package/kernel/mt76/patches/*.patch "$OWRT_DIR"/package/kernel/mt76/ark-fw-20260515/*.bin) | sha256sum | awk '{print $1}' )"
+	LAST_MT76_STAMP="$(cat "$OWRT_DIR/.ark-last-mt76-stamp" 2>/dev/null || true)"
+	if [ "$LAST_MT76_STAMP" != "$MT76_STAMP" ]; then
+		echo "[INFO] mt76 patch/firmware stamp changed; cleaning stale mt76 build dirs for -r5 rebuild ..."
+		rm -rf "$OWRT_DIR"/build_dir/target-*/linux-mediatek_filogic/mt76-* \
+			"$OWRT_DIR"/staging_dir/target-*/stamp/.mt76_* \
+			"$OWRT_DIR"/bin/targets/mediatek/filogic/packages/kmod-mt7* 2>/dev/null || true
+		printf '%s\n' "$MT76_STAMP" > "$OWRT_DIR/.ark-last-mt76-stamp"
+	fi
+fi
 
 echo "=== [3/6] Updating feeds, injecting signing key & compiling kernel + kmods + ImageBuilder (mode=$MODE) ==="
 cd "$OWRT_DIR"
@@ -316,7 +363,25 @@ mkdir -p "$IB_SUBDIR/ark-files/etc/apk/keys" "$IB_SUBDIR/keys"
 [ -d "$REPO_RO/files-common" ] && cp -a "$REPO_RO/files-common/." "$IB_SUBDIR/ark-files/"
 cp -f "$OWRT_DIR/public-key.pem" "$IB_SUBDIR/ark-files/etc/apk/keys/ark-kernel.pem"
 cp -f "$OWRT_DIR/public-key.pem" "$IB_SUBDIR/keys/ark-kernel.pem"
-sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
+_embed_local_feed="${ARK_EMBED_LOCAL_KMOD_FEED:-1}"
+if ark_is_16mb_target "$MODE" "$MODE"; then
+	_embed_local_feed=0
+	echo "[INFO] 16 MB SPI-NOR target ($MODE): disabling embedded /usr/share/ark-local-feed to preserve >= 2.4 MiB /overlay."
+fi
+ARK_EMBED_LOCAL_KMOD_FEED="$_embed_local_feed" sh "$REPO_RO/scripts/gen-distfeeds.sh" "$IB_SUBDIR/ark-files" "$REL_TAG" mediatek filogic aarch64_cortex-a53 "$KVER_FULL" "$VERMAGIC" "$FEED_BASE"
+if [ "$_embed_local_feed" = "1" ]; then
+	LOCAL_FEED_DIR="$IB_SUBDIR/ark-files/usr/share/ark-local-feed"
+	mkdir -p "$LOCAL_FEED_DIR/kmods" "$LOCAL_FEED_DIR/packages"
+	cp -f "$R2_KMOD_DIR"/* "$LOCAL_FEED_DIR/kmods/"
+	cp -f "$R2_PKG_DIR"/* "$LOCAL_FEED_DIR/packages/"
+	chmod 0755 "$IB_SUBDIR/ark-files/usr" \
+		"$IB_SUBDIR/ark-files/usr/share" \
+		"$LOCAL_FEED_DIR" \
+		"$LOCAL_FEED_DIR/kmods" \
+		"$LOCAL_FEED_DIR/packages"
+	chmod 0644 "$LOCAL_FEED_DIR/kmods"/* "$LOCAL_FEED_DIR/packages"/*
+	echo "[OK] Embedded signed offline APK feeds into /usr/share/ark-local-feed/ (kmods=${KMOD_COUNT}, pkgs=${TPKG_COUNT})"
+fi
 
 HOST_ARCH="$(uname -m)"
 IB_OUT="ark-imagebuilder-${REL_TAG}-mediatek-filogic.Linux-${HOST_ARCH}.tar.zst"
@@ -422,6 +487,21 @@ if [ "$INCLUDE_ARK_UI" = "1" ]; then
 			cp -f "$ARK_APK_DIR/${APK_FILE}" "$IB_SUBDIR/packages/${APK_FILE}"
 		done
 	fi
+	if [ -n "${ARK_LOCAL_APK_DIR:-}" ] && [ -d "$ARK_LOCAL_APK_DIR/overrides" ]; then
+		for _ov_apk in "$ARK_LOCAL_APK_DIR/overrides"/*.apk; do
+			[ -f "$_ov_apk" ] || continue
+			_ov_base="$(basename "$_ov_apk")"
+			_ov_pkg=""
+			if [ -x "$IB_SUBDIR/staging_dir/host/bin/apk" ]; then
+				_ov_pkg="$("$IB_SUBDIR/staging_dir/host/bin/apk" adbdump "$_ov_apk" 2>/dev/null | awk -F':' '/^[[:space:]]*name:[[:space:]]*/ { sub(/^[[:space:]]+/, "", $2); sub(/[[:space:]]+$/, "", $2); print $2; exit }')"
+			fi
+			if [ -n "$_ov_pkg" ]; then
+				rm -f "$IB_SUBDIR/packages/${_ov_pkg}-"[0-9]*.apk 2>/dev/null || true
+			fi
+			stage_local_apk "$_ov_apk" "$IB_SUBDIR/packages"
+			echo "[OK] Override package staged: ${_ov_base} (${_ov_pkg:-unknown})"
+		done
+	fi
 	rm -f "$IB_SUBDIR/packages/packages.adb"
 fi
 
@@ -452,14 +532,34 @@ build_one() {
 		_pkgs="${_pkgs} $(ark_pkg_name "$_flv")"
 	fi
 	_files_dir="$IB_SUBDIR/ark-files"
-	# Pre-bundle SHA-256 verified einat-ebpf v0.2.0 (static aarch64) ONLY on >= 32 MB BTF=y Filogic builds
-	if [ "$IS_BTF_BUILD" = "1" ] && ! ark_is_16mb_target "$_prof" "$_preset"; then
+	# Legacy einat-ebpf v0.2.0 (2.1 MB, BTF=y) retired by default in ARK-Lab in favor of native ark-coned (BTF=n, < 130 KB).
+	# Set ARK_BUNDLE_LEGACY_EINAT=1 explicitly only if benchmarking against legacy einat on >= 32 MB BTF=y builds.
+	if [ "${ARK_BUNDLE_LEGACY_EINAT:-0}" = "1" ] && [ "$IS_BTF_BUILD" = "1" ] && ! ark_is_16mb_target "$_prof" "$_preset"; then
 		_files_dir="$IB_SUBDIR/ark-files-full"
 		ark_bundle_einat "$IB_SUBDIR/ark-files" "$_files_dir" "$WORK_ROOT" "$_prof" "$_preset"
+	fi
+	_extra_stage=""
+	if [ -n "${ARK_EXTRA_FILES_DIR:-}" ] && [ -d "$ARK_EXTRA_FILES_DIR" ]; then
+		_extra_stage="$IB_SUBDIR/ark-files-extra-${_prof}"
+		rm -rf "$_extra_stage"
+		mkdir -p "$_extra_stage"
+		cp -a "$_files_dir/." "$_extra_stage/"
+		cp -a "$ARK_EXTRA_FILES_DIR/." "$_extra_stage/"
+		find "$_extra_stage" -name '._*' -delete 2>/dev/null || true
+		chmod -R a+rX "$_extra_stage"
+		for _xd in etc/init.d etc/hotplug.d usr/sbin usr/bin sbin bin; do
+			if [ -d "$_extra_stage/$_xd" ]; then
+				find "$_extra_stage/$_xd" -type f -exec chmod 0755 {} +
+			fi
+		done
+		find "$_extra_stage" -type f -name '*.uc' -exec chmod 0755 {} +
+		_files_dir="$_extra_stage"
+		echo "[OK] Overlaid ARK_EXTRA_FILES_DIR ($ARK_EXTRA_FILES_DIR) into $_files_dir"
 	fi
 	echo "[BUILD] profile=${_prof} preset=${_preset} ark=${_flv} btf=${IS_BTF_BUILD}"
 	# shellcheck disable=SC2086
 	make -C "$IB_SUBDIR" image PROFILE="$_prof" PACKAGES="$_pkgs" FILES="$_files_dir"
+	[ -n "$_extra_stage" ] && rm -rf "$_extra_stage"
 	cp -f "$IB_SUBDIR"/bin/targets/*/*/*"${_prof}"* "$OUT_ROOT/release/"
 }
 
