@@ -193,10 +193,12 @@ STOCK_URL="$(printf '%s' "$MATCH_LINE" | awk -F'|' '{print $10}')"
 RELEASE_URL="$(printf '%s' "$MATCH_LINE" | awk -F'|' '{print $11}')"
 KMODS_URL="$(printf '%s' "$MATCH_LINE" | awk -F'|' '{print $12}')"
 KMOD_CNT="$(printf '%s' "$MATCH_LINE" | awk -F'|' '{print $13}')"
+CAT_ARK_VER="$(printf '%s' "$MATCH_LINE" | awk -F'|' '{print $14}')"
 
 printf '\n'
 ok "MODELO COMPATIVEL ENCONTRADO NO CATALOGO OFICIAL!"
 info "Release:       v${REL_TAG} (${CAT_STATUS})"
+[ -n "$CAT_ARK_VER" ] && info "ARK Router:    v${CAT_ARK_VER} (embutido na ROM)"
 info "Target/Kernel: ${CAT_TARGET} | Linux ${CAT_KVER} (vermagic: ${CAT_VERMAGIC})"
 info "Imagem:        ${BIN_NAME}"
 info "SHA-256:       ${BIN_SHA}"
