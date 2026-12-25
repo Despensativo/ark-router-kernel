@@ -116,7 +116,7 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 		# Maintain catalog.txt (idempotent upsert per board_name)
 		CAT_FILE="$WT_DIR/catalog.txt"
 		if [ ! -f "$CAT_FILE" ]; then
-			printf '# board_name|rel_tag|target|subtarget|kver|vermagic|status|bin_filename|bin_sha256|stock_url|release_url|kmods_url|kmod_count\n' > "$CAT_FILE"
+			printf '# board_name|rel_tag|target|subtarget|kver|vermagic|status|bin_filename|bin_sha256|stock_url|release_url|kmods_url|kmod_count|ark_ver\n' > "$CAT_FILE"
 		fi
 		for _bin in "$OUT_DIR/release"/*-sysupgrade.bin; do
 			[ -f "$_bin" ] || continue
@@ -129,20 +129,30 @@ if [ "$SYNC_GH_PAGES" = "1" ]; then
 			_rel_url="https://github.com/Despensativo/ark-router-kernel/releases/tag/v${REL_TAG}"
 			_kmods_url="${FEED_BASE}/${REL_TAG}/kmods-list.txt"
 			_status="${ARK_RELEASE_STATUS:-VALIDATED_HW}"
+			_ark_ver="${ARK_ROUTER_VER:-}"
+			if [ -z "$_ark_ver" ]; then
+				_man_f="$OUT_DIR/release/openwrt-${TARGET}-${SUBTARGET}-${_prof}.manifest"
+				[ -f "$_man_f" ] && _ark_ver="$(awk '$1 ~ /^luci-app-ark-router(-full|-ap|-lite)?$/ && $3 != "" {print $3; exit}' "$_man_f" 2>/dev/null | sed 's/-r[0-9]*$//' || true)"
+			fi
 			awk -F'|' -v b="$_board" '($0 ~ /^#/) || ($1 != b)' "$CAT_FILE" > "${CAT_FILE}.tmp"
-			printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+			if head -n 1 "${CAT_FILE}.tmp" | grep -q '^# board_name|.*|kmod_count$' 2>/dev/null; then
+				sed -i '1s/|kmod_count$/|kmod_count|ark_ver/' "${CAT_FILE}.tmp"
+			fi
+			printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
 				"$_board" "$REL_TAG" "$TARGET" "$SUBTARGET" "$KVER_FULL" "$VERMAGIC" \
-				"$_status" "$_bn" "$_sha" "$_stock" "$_rel_url" "$_kmods_url" "$KMOD_COUNT" >> "${CAT_FILE}.tmp"
+				"$_status" "$_bn" "$_sha" "$_stock" "$_rel_url" "$_kmods_url" "$KMOD_COUNT" "$_ark_ver" >> "${CAT_FILE}.tmp"
 			mv -f "${CAT_FILE}.tmp" "$CAT_FILE"
 		done
 
 		# Generate sleek dark-mode landing index.html dynamically from catalog.txt (lists ALL validated boards!)
 		_cards_html=""
-		while IFS='|' read -r _cb _ctag _ct _cs _ckv _cvm _cst _cbin _csha _cstock _crel _ckurl _ckcnt; do
+		while IFS='|' read -r _cb _ctag _ct _cs _ckv _cvm _cst _cbin _csha _cstock _crel _ckurl _ckcnt _carkver; do
 			case "$_cb" in ''|\#*) continue ;; esac
+			_ark_badge=""
+			[ -n "$_carkver" ] && _ark_badge=" <span class=\"badge\">ARK v${_carkver}</span>"
 			_cards_html="${_cards_html}
     <div style=\"border:1px solid var(--bd);border-radius:10px;padding:14px;margin-top:12px;background:#0e1420\">
-      <div><strong><code>${_cb}</code></strong> <span class=\"badge ok\">${_cst}</span> <span class=\"badge\">v${_ctag}</span></div>
+      <div><strong><code>${_cb}</code></strong> <span class=\"badge ok\">${_cst}</span> <span class=\"badge\">v${_ctag}</span>${_ark_badge}</div>
       <div style=\"margin-top:8px\">
         <a class=\"btn\" href=\"https://github.com/Despensativo/ark-router-kernel/releases/download/v${_ctag}/${_cbin}\">⬇ Baixar Firmware (.bin)</a>
         <a class=\"btn sec\" href=\"${_crel}\">Release</a>
